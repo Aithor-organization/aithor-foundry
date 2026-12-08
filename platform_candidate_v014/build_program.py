@@ -48,6 +48,7 @@ def runtime_licenses():
         import tkinter
         library=Path(tkinter.Tcl().eval('info library'))  # e.g. <tcl-tk>/lib/tcl9.1; Tcl only, no window
         tk+=[library.parent.parent/'license.terms']+sorted(library.parent.glob('tk*/license.terms'))
+        tk+=sorted(library.parent.glob('tk*/demos/license.terms'))  # standalone builds (uv, GitHub runners) ship Tk's license only here
     found=[next((p for p in group if p.is_file()),None) for group in (cpython,tk)]
     if None in found:raise RuntimeError('runtime license file not found; refusing to build without it')
     return found
