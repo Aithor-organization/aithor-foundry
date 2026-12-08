@@ -24,7 +24,7 @@ def demos(text):
 
 def run(args, workspace):
     return subprocess.run([sys.executable, '-B', '-m', *args, '--workspace', workspace], cwd=ROOT, capture_output=True,
-                          text=True, timeout=300)
+                          text=True, encoding='utf-8', timeout=300)
 
 
 class ReadmeDemo(unittest.TestCase):

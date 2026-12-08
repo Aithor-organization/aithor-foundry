@@ -35,11 +35,11 @@ class PackagingTests(unittest.TestCase):
         assert ROOT in self.area.parents
         self.temp.cleanup()
     def child(self,*args,env=None):
-        return subprocess.run([sys.executable,'-I','-B',str(self.package/'packaging/launch.py'),*args],cwd=self.area,env=env,capture_output=True,text=True,timeout=15,shell=False)
+        return subprocess.run([sys.executable,'-I','-B',str(self.package/'packaging/launch.py'),*args],cwd=self.area,env=env,capture_output=True,text=True,encoding='utf-8',timeout=15,shell=False)
     def cmd(self,*args,env=None):
         # Raw Windows command line with the two documented cmd.exe quoting layers.
         command=subprocess.list2cmdline([os.environ['COMSPEC']])+' /d /s /c "'+subprocess.list2cmdline([str(self.package/'Foundry.cmd'),*args])+'"'
-        return subprocess.run(command,cwd=self.area,env=env,capture_output=True,text=True,timeout=15,shell=False)
+        return subprocess.run(command,cwd=self.area,env=env,capture_output=True,text=True,encoding='utf-8',timeout=15,shell=False)
     def test_actual_cmd_fresh_offline_venv_spaces_korean_and_hidden_tk(self):
         runtime=self.area/'새 런타임 공간';venv.EnvBuilder(with_pip=False).create(runtime)
         environment=dict(os.environ,FOUNDRY_PYTHON=str(runtime/'Scripts/python.exe'),FOUNDRY_NONINTERACTIVE='1',PATH='',PYTHONHOME='untrusted invalid location',PYTHONPATH=str(self.area/'poison'))
@@ -104,7 +104,7 @@ class PackagingTests(unittest.TestCase):
         renamed=self.area/'앱 %FOUNDRY_UNEXPECTED% 공간';self.package.rename(renamed);self.package=renamed
         environment=dict(os.environ,FOUNDRY_PYTHON=sys.executable,FOUNDRY_NONINTERACTIVE='1',FOUNDRY_UNEXPECTED='WRONG_REEXPANSION')
         command=subprocess.list2cmdline([os.environ['COMSPEC']])+' /d /s /c Foundry-Diagnostics.cmd'
-        result=subprocess.run(command,cwd=self.package,env=environment,capture_output=True,text=True,timeout=15,shell=False)
+        result=subprocess.run(command,cwd=self.package,env=environment,capture_output=True,text=True,encoding='utf-8',timeout=15,shell=False)
         self.assertEqual(result.returncode,0,(result.stdout,result.stderr));self.assertIn('READY_DEVELOPMENT',result.stdout)
     def test_actual_loopback_web_launcher_starts_and_stops_only_its_child(self):
         with socket.socket() as probe:probe.bind(('127.0.0.1',0));port=probe.getsockname()[1]

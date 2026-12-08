@@ -135,14 +135,14 @@
     {
       "path": "tests/test_packaging.py",
       "original_sha256": "9d4e4b39daa3ec0339ee1df5e25ce97aef4ed74032023199c253fc623d22bfda",
-      "repository_sha256": "71814448c705511177da3f746f93ba230959d7354e1686507c7eb1be7617eb14",
+      "repository_sha256": "4369a1bfb178d275309a1a67f7ecb5663b1e4e15da254aa5865c123070c8bffe",
       "redactions": [],
       "changes_after_baseline": "USER-APPROVED re-pin 2026-10-31 20:30 KST: phase-2 Linux test hygiene (non-win32 SkipTest / isolation); original source hash retained; USER-APPROVED re-pin 2026-11-15 (fix failures found while testing on Windows): skip (not error) when the never-committed packaging/build_portable.py is absent (PACKAGING_BUILDER_ABSENT); original source hash retained"
     },
     {
       "path": "tests/test_python_identity.py",
       "original_sha256": "cfded901ad855b547253a375ba608fc122c8097092d1e94a6e5aad61998b5d18",
-      "repository_sha256": "5cdb74d3da4e7fec11551d704b806c75ff3aebcb5ad23fe7f5cba50668cc3de9",
+      "repository_sha256": "1d94f956160d146e2edb28351cdbd578d63a9af70cac49f9712de0cebb627764",
       "redactions": [],
       "changes_after_baseline": "USER-APPROVED re-pin 2026-10-31 20:30 KST: phase-2 Linux test hygiene (non-win32 SkipTest / isolation); original source hash retained (earlier: structured missing-installation handling or current fixed-worker regression; original source hash retained)"
     },

@@ -91,7 +91,7 @@ class PythonIdentityTests(fixture_module.FoundryTests):
     def test_fixed_worker_command_actual_source_process(self):
         source=self.root/'python';source.mkdir()
         for name,data in python_blobs().items():(source/name).write_bytes(data)
-        r=subprocess.run(worker_command('python'),input=json.dumps({'snapshot':str(source)}),capture_output=True,text=True,timeout=5,shell=False)
+        r=subprocess.run(worker_command('python'),input=json.dumps({'snapshot':str(source)}),capture_output=True,text=True,encoding='utf-8',timeout=5,shell=False)
         self.assertEqual(r.returncode,0,r.stderr);self.assertFalse(json.loads(r.stdout)['source_imported_or_executed'])
         with self.assertRaises(Blocked):worker_command('arbitrary.module')
     def test_frozen_command_contract_only_and_no_arbitrary_roles(self):
@@ -101,7 +101,7 @@ class PythonIdentityTests(fixture_module.FoundryTests):
         worker=fixture_module.cores.ROOT/'foundry/shield_worker.py'
         # TEST-RUNNER NOTE (OUT/optimized): -B added; -I ignores PYTHONDONTWRITEBYTECODE and the worker
         # import otherwise writes foundry/__pycache__ into the checkout. Assertions unchanged.
-        r=subprocess.run([sys.executable,'-I','-B',str(worker)],input=json.dumps({'snapshot':str(self.source),'core_path':str(self.root/'untrusted')}),capture_output=True,text=True,timeout=5,shell=False)
+        r=subprocess.run([sys.executable,'-I','-B',str(worker)],input=json.dumps({'snapshot':str(self.source),'core_path':str(self.root/'untrusted')}),capture_output=True,text=True,encoding='utf-8',timeout=5,shell=False)
         self.assertNotEqual(r.returncode,0);self.assertIn('worker core path does not match pinned pack',r.stderr)
 
 # Keep only the added test methods on this helper subclass; avoid inflated count.

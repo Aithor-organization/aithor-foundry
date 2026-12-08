@@ -42,7 +42,7 @@ class LoopWorkerPinTests(unittest.TestCase):
     def run_worker(self, core=None):
         request = {'core': str(core or self.pack / 'index.js'), 'policy': {}, 'observations': {}}
         return subprocess.run([NODE, str(self.root / 'foundry/loop_worker.mjs')], input=json.dumps(request),
-                              capture_output=True, text=True, timeout=15, shell=False,
+                              capture_output=True, text=True, encoding='utf-8', timeout=15, shell=False,
                               env=ENV)
 
     def test_matching_pin_runs_test_double(self):

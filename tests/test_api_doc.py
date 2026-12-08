@@ -61,7 +61,7 @@ class ApiDocument(unittest.TestCase):
     def test_the_first_example_runs_as_written(self):
         code = re.search(r'```python\n(.*?)```', section('## 한 번에 보기'), re.S)[1]; shown = io.StringIO()
         with tempfile.TemporaryDirectory() as name, patch.object(cores, 'loop', return_value=cores.unavailable('Loop', 'unit test')), patch.object(Path, 'home', return_value=Path(name).resolve()), redirect_stdout(shown):
-            base = Path(name).resolve(); code = code.replace("Path('guarded-agent')", 'Path(%r)' % str(base / 'out')).replace("Path('examples/", "Path('%s/examples/" % ROOT)
+            base = Path(name).resolve(); code = code.replace("Path('guarded-agent')", 'Path(%r)' % str(base / 'out')).replace("Path('examples/", "Path('%s/examples/" % ROOT.as_posix())  # a Windows path would turn \\a into an escape
             answer = lambda prompt: 'APPROVE ' + re.search(r'^Plan hash: (\w+)$', shown.getvalue(), re.M)[1]
             values = {'input': answer}; exec(compile(code, 'docs/API.md', 'exec'), values)
             self.assertEqual((values['report']['status'], (base / 'out/manifest.json').is_file()), ('PASS_STATIC_DELIVERY', True))

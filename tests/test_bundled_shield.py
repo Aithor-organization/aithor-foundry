@@ -104,7 +104,7 @@ class Runs(unittest.TestCase):
         for name in ('__init__', 'compiler', 'models'): (self.root / 'other/agent_shield' / (name + '.py')).write_text('AgentShieldCompiler = CompilerPolicy = None\n')
         code = 'import sys, io, runpy; sys.path.insert(0, %r); import agent_shield.compiler, agent_shield.models; sys.stdin = io.StringIO(%r); runpy.run_path(%r)' % (
             str(self.root / 'other'), json.dumps({'snapshot': str(self.root / 'x'), 'core_path': str(CORE)}), str(ROOT / 'foundry/shield_worker.py'))
-        result = subprocess.run([sys.executable, '-I', '-B', '-c', code], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([sys.executable, '-I', '-B', '-c', code], capture_output=True, text=True, encoding='utf-8', timeout=30)
         self.assertNotEqual(result.returncode, 0); self.assertIn('not loaded from the pinned pack', result.stderr)
 
     def test_long_lines_finish_and_hide_nothing(self):
