@@ -1,0 +1,4 @@
+[project]
+name="foundry-input-guard-example"
+version="0.1.0"
+dependencies=["langgraph==1.2.14"]

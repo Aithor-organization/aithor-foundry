@@ -1,0 +1,17 @@
+AITHOR Agent Foundry
+Copyright 2026 AITHOR
+
+Foundry is licensed under the Apache License, Version 2.0. The license text and
+the source NOTICE are in the source repository (LICENSE, NOTICE).
+
+A built Foundry program also includes third-party components under their own
+terms. Their license texts are copied unchanged next to this file:
+
+  CPython runtime      CPython-LICENSE.txt
+  Tcl/Tk               Tk-license.terms
+  Pretendard font      Pretendard-LICENSE.txt   (SIL Open Font License 1.1)
+  JetBrains Mono font  JetBrainsMono-OFL.txt    (SIL Open Font License 1.1)
+
+AgentShield, Loop and the AgentCompiler core are separate external components
+and are not distributed with Foundry. If you install one, its own license
+applies. The AITHOR name and logo are not licensed under the Apache License.

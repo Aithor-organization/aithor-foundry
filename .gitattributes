@@ -1,0 +1,7 @@
+# Every tracked file is checked out with the exact bytes the repository stores. Source, fixture and evidence bytes are
+# pinned by SHA-256 (docs/SOURCE_MANIFEST.json, facilities DATA_PINS), and Windows autocrlf would otherwise rewrite them.
+* -text
+
+# These reviewed source and authored fixture bytes are pinned without EOL conversion.
+README.md -text
+foundry/review/** -text

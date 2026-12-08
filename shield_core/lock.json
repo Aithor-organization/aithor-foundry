@@ -1,0 +1,24 @@
+{
+ "path": "shield_core",
+ "version": "0.3.2+foundry.5",
+ "extensions": [
+  ".py"
+ ],
+ "files": {
+  "agent_shield/__init__.py": "a6ec372c6b422e4dd5446435f2d5d5116c0eddce47b9e7b79c1b4e6aafacf045",
+  "agent_shield/analyzers.py": "f7d2ac35c39c53cf12fed7b2d143bc7abff9ae87957f815152675b7468d8ffde",
+  "agent_shield/canonical.py": "31d08a3a6694e207dde101a9a65c2ee93cdb15b87354eac1f203f9e9895077d6",
+  "agent_shield/compiler.py": "43e587b1d90c7dfaeb71025719cb839c4da14f4db2a96463d07ba2d735737568",
+  "agent_shield/detectors.py": "88ed42f545c8318d398af401bc333e21157e726beddf3a2c8619957d27cc7f8a",
+  "agent_shield/graph.py": "3aa52acacb48ac4443b6e51253cff4d37635bd4cf0e34ea5bb0757a482bd4a82",
+  "agent_shield/killswitch.py": "ece8362d68734b7848cbc18b75e78a7099a3e10aca6973ab5a7be6d672b581be",
+  "agent_shield/knowledge.py": "f8858eece28f3a470279a54365af80cc45d3c982bae63445ab15cad5b9a5402e",
+  "agent_shield/kr_finance.py": "aaab168fb02d3827d9fbf2735cbcd7be9a5ec98f22281e2de859f950dc611ef8",
+  "agent_shield/manifest.py": "86135033e94c2be7cefa8fa3d1d7a90d429a08adabf28918ca15c30eab9d8ae9",
+  "agent_shield/models.py": "c5f0716ff84fc7c42b2dee525bc69051b72fbe528ef3910930e9abbd63a6e241",
+  "agent_shield/policy.py": "f3456984cf1cad3e83cdaabd65adccdafe1e54d00b69d51844f0f9d59e0c0da6",
+  "agent_shield/runtime.py": "fbf35964237e61c602da00af11ea5948aef245ddf9c5a31c454ce7b2f7c6d628",
+  "agent_shield/state.py": "2e663260f51e332c8ed1f38b286ecc2ea6f745733947b1f058ed8e0a8e6cd097"
+ },
+ "commit": "c30c796b3029b2f6ec26886b6c232e5ee9611117"
+}

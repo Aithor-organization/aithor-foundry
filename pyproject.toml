@@ -1,0 +1,35 @@
+# Foundry runs from this checkout: its modules find their data (shield_core/, agent.json, fonts) next to the source,
+# so install it editable — `pip install -e .` — which adds the `foundry` and `foundry-app` commands and copies nothing.
+# It has no dependencies: the standard library and Tk only.
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aithor-foundry"
+version = "0.1.0a1"
+description = "Stop risky AI agents before they ship: reads agent code without running it, and exports a guarded copy only after a person approves the exact plan."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+authors = [{ name = "AITHOR" }]
+keywords = ["ai-agents", "security", "static-analysis", "langgraph", "crewai", "openai-agents", "pydantic-ai", "google-adk"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.scripts]
+foundry = "platform_candidate_v014.cli:main"
+
+[project.gui-scripts]
+foundry-app = "platform_candidate_v014.desktop:main"
+
+[project.urls]
+Homepage = "https://github.com/aithor-organization/aithor-foundry"
+
+[tool.setuptools.packages.find]
+include = ["foundry*", "platform_candidate_v014*", "pure_profile_candidate_v012*", "projection_adapter_candidate_v013*", "shield_core*"]

@@ -1,0 +1,45 @@
+{
+  "approval_granted": false,
+  "export_authorized": false,
+  "files": {
+    "foundry/review/captured_preflight.py": {
+      "bytes": 7225,
+      "sha256": "f67fab7d1bf2c4c3dc8f69dd13d040fa4fda7a8e89bc8ca76d2f2d5b027fde26"
+    },
+    "foundry/review/crewai_adapter.py": {
+      "bytes": 12707,
+      "sha256": "9dc6fb67e9ea747b86803a85e249e9fb9c97a3744735f64721c3852a649fc47e"
+    },
+    "foundry/review/package_consumer.py": {
+      "bytes": 5961,
+      "sha256": "93c736a7b0b2bd7611d629e80aff203cdcce2ca8b7ab3b326c25bb89243d524a"
+    },
+    "foundry/review/readiness_contract.py": {
+      "bytes": 9544,
+      "sha256": "28548a0dfc3d786ca19766b0ffbeda26b62d460b27c77ea64d4d0f2079ba2175"
+    },
+    "foundry/review/result_review.py": {
+      "bytes": 17098,
+      "sha256": "08042f16c17c49b020794712bf8231635cd84551da131ba03af4af77bd110886"
+    },
+    "foundry/review/return_adapter.py": {
+      "bytes": 7239,
+      "sha256": "5b041c2726b43f8bc4b7f86418318d8aa9aaee01366222337f9feeb2a355da52"
+    },
+    "foundry/review/review_delivery.py": {
+      "bytes": 7973,
+      "sha256": "0edb109e4f38f189656d3da45fa01ccda2c1ad56fecb64f6c4208d0484cabcc7"
+    },
+    "foundry/review/source_result.py": {
+      "bytes": 5265,
+      "sha256": "ea38bf363f3eb4ad4a5d7d6bce524b79892eb688c19f17eeb5e4e2fd2068b20a"
+    },
+    "foundry/review/studio_source_review.py": {
+      "bytes": 11177,
+      "sha256": "53ca6d1abe624c2e02ca89e7889055ce224766a07688321b4acbd0fbbfc59884"
+    }
+  },
+  "promotion_allowed": false,
+  "runtime": "NOT_RUN",
+  "schema": "foundry-source-integration-provenance/v1"
+}

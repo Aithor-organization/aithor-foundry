@@ -1,0 +1,217 @@
+{
+  "first_party_only": true,
+  "external_code_excluded": true,
+  "source": [
+    {
+      "path": "foundry/cli.py",
+      "original_sha256": "f4025aa4dd5cece4fd38b100d5d17501d6424829b09a8158a70b8d873b85f753",
+      "repository_sha256": "0c93acb34a08dc892c7294d6c91675c250c74153ad10440677d503afa76f792f",
+      "redactions": [],
+      "changes_after_baseline": "structured missing-installation handling or current fixed-worker regression; original source hash retained"
+    },
+    {
+      "path": "foundry/cores.py",
+      "original_sha256": "8cc90ae8b11f9a00b7ef1d66185567a96b1da4f445bd17bb528ddc4477a3aad2",
+      "repository_sha256": "d09dd362fc1e6360630f6b67fb5217cb70b2ea7ba142bb840937d85a246ca2e0",
+      "redactions": [],
+      "changes_after_baseline": "structured missing-installation handling or current fixed-worker regression; original source hash retained; re-pin 2026-11-25 (user-requested): an installed Shield that does not finish is marked installed instead of looking not installed; original source hash retained; re-pin 2026-11-25 (user-requested): AgentShield static compiler bundled in shield_core/ and run on untrusted input; original source hash retained; re-pin 2026-11-25 (user-requested): the source check moved from the bundled AgentShield copy into foundry/source_check.py; re-pin 2026-11-28 (input compatibility): passes the worker data_flow notes through beside source_check"
+    },
+    {
+      "path": "foundry/desktop.py",
+      "original_sha256": "09163657bcae78d653981baee017ac75a725cce1e46ffaa868f0522c8c734a6f",
+      "repository_sha256": "09163657bcae78d653981baee017ac75a725cce1e46ffaa868f0522c8c734a6f",
+      "redactions": []
+    },
+    {
+      "path": "foundry/exchange.py",
+      "original_sha256": "64e00d98a9f14f9b90bf3f2c45c5dd3f28464ffcbce4999504f3ba5e98b5b873",
+      "repository_sha256": "64e00d98a9f14f9b90bf3f2c45c5dd3f28464ffcbce4999504f3ba5e98b5b873",
+      "redactions": []
+    },
+    {
+      "path": "foundry/identity.py",
+      "original_sha256": "6c2a9d4628d5309e734aa945e75ed68b4a97f22fbd620a7cb0bfdb26874b3097",
+      "repository_sha256": "42268f7d23cc02483addcd1368fe8530a1f470037a9f685727938f5590d9afb0",
+      "redactions": [],
+      "changes_after_baseline": "USER-AUTHORIZED re-pin 2026-11-02: Linux kernel-credential identity adapter (host machine-id + boot_id + user namespace scope, fail-closed); Windows token branch unchanged; see docs/LINUX_PROCESS_IDENTITY.md; original source hash retained. USER-AUTHORIZED re-pin 2026-11-16: macOS adapter (uid + gethostuuid + kern.bootsessionuuid, fail-closed) and macOS process_alive (ESRCH-only absence); Linux/Windows branches unchanged; see platform_candidate_v014/docs/MACOS_QUICKSTART.ko.md"
+    },
+    {
+      "path": "foundry/loop_worker.mjs",
+      "original_sha256": "071b90ee819334569b17224b2cb364fd5176a6d2e0aa2aa68032b33f536de135",
+      "repository_sha256": "435f52e6a3852febe52b154b1b49cf858a411605407f21ac03a2cc95d5da1b35",
+      "redactions": [],
+      "changes_after_baseline": "USER-APPROVED re-pin 2026-10-31 19:26 KST: in-worker pinned-pack recheck (inventory, SHA256, core path) before import and after run; original source hash retained"
+    },
+    {
+      "path": "foundry/product.py",
+      "original_sha256": "fc84d55b1b6edbb7c5082c4846fdfa729332a58c6fb5ab0a0a24ff3d6ff4c4cf",
+      "repository_sha256": "fc84d55b1b6edbb7c5082c4846fdfa729332a58c6fb5ab0a0a24ff3d6ff4c4cf",
+      "redactions": []
+    },
+    {
+      "path": "foundry/python_profile.py",
+      "original_sha256": "9b6bd84850c10dc9d3bdee257da8f31f94dbd37d64818d95dc9c8663398ae540",
+      "repository_sha256": "9b6bd84850c10dc9d3bdee257da8f31f94dbd37d64818d95dc9c8663398ae540",
+      "redactions": []
+    },
+    {
+      "path": "foundry/python_worker.py",
+      "original_sha256": "9eb31ea27c1620d9767444d679df98ae444eb8869857e11300233dae33563857",
+      "repository_sha256": "9eb31ea27c1620d9767444d679df98ae444eb8869857e11300233dae33563857",
+      "redactions": []
+    },
+    {
+      "path": "foundry/revisions.py",
+      "original_sha256": "e688997f758a9b62a92379df714a4b49982d94137a5e8205cdfc3d06b99bbd1c",
+      "repository_sha256": "e688997f758a9b62a92379df714a4b49982d94137a5e8205cdfc3d06b99bbd1c",
+      "redactions": []
+    },
+    {
+      "path": "foundry/runtime.py",
+      "original_sha256": "3fd96938ebe1a22a922cee8d5fa8f1b2aa6aee83af536764e19185d883cec0ed",
+      "repository_sha256": "3fd96938ebe1a22a922cee8d5fa8f1b2aa6aee83af536764e19185d883cec0ed",
+      "redactions": []
+    },
+    {
+      "path": "foundry/safety.py",
+      "original_sha256": "f8a3b12ce8ce9be4472b782787b2bcc21a3e6d130ca6bf484c19cd2cf9b18784",
+      "repository_sha256": "8f9903dd52442d9d3af92b53f8161727cb82e7b1f61871a06c5f965e502777fc",
+      "redactions": [],
+      "changes_after_baseline": "re-pin 2026-11-24 (user-requested pre-release fixes): a JSON number longer than Python converts and an unreadable input subfolder are refused instead of raising or being skipped; original source hash retained; re-pin 2026-11-28 (input compatibility): inventory(source, skip=...) leaves listed paths out unread (input compatibility); empty skip reads as before"
+    },
+    {
+      "path": "foundry/shield_worker.py",
+      "original_sha256": "37b40b1558b46b090fa1051ac14bcb553fce03d4ea66e9157fb4ef41dc473caf",
+      "repository_sha256": "4404f9c9bdb57224bcfb52389e8472b693dd0219da23f40d28625a57e0b6fa36",
+      "redactions": [],
+      "changes_after_baseline": "re-pin 2026-11-25 (user-requested): AgentShield static compiler bundled in shield_core/ and run on untrusted input; original source hash retained; re-pin 2026-11-25 (user-requested): the source check moved from the bundled AgentShield copy into foundry/source_check.py; re-pin 2026-11-28 (input compatibility): also records source_check.data_flow (NEEDS_APPROVAL data-path notes)"
+    },
+    {
+      "path": "foundry/ui.html",
+      "original_sha256": "2c530750d02e37d7345289783d7b2e722406b2f03c3d7368f35ce8a86fb16f11",
+      "repository_sha256": "2c530750d02e37d7345289783d7b2e722406b2f03c3d7368f35ce8a86fb16f11",
+      "redactions": []
+    },
+    {
+      "path": "foundry/web.py",
+      "original_sha256": "3cd7b1f92d58672458028a4a11b288c4fdb7a1000aeb10a5307445e15224a0ba",
+      "repository_sha256": "0579f36555990bd2099bc7cf8cff66e5f145862929b13ebe3e78422b9cc0ae4d",
+      "redactions": [],
+      "changes_after_baseline": "re-pin 2026-11-24 (user-requested pre-release fixes): the bounded request body is read before a 403 so the client is not reset, and a connection that stops sending is dropped after 5 seconds; original source hash retained"
+    },
+    {
+      "path": "foundry/workers.py",
+      "original_sha256": "a83fca8974831777330b68bc411cc30c61c643a42ec649e592fc54a5e4cffa44",
+      "repository_sha256": "a83fca8974831777330b68bc411cc30c61c643a42ec649e592fc54a5e4cffa44",
+      "redactions": []
+    },
+    {
+      "path": "foundry/__init__.py",
+      "original_sha256": "7e43cff41948ee0724a05805b61a640da9a75f65c1dbc030407b1723c78af52e",
+      "repository_sha256": "7e43cff41948ee0724a05805b61a640da9a75f65c1dbc030407b1723c78af52e",
+      "redactions": []
+    },
+    {
+      "path": "tests/test_compiled.py",
+      "original_sha256": "d26cd5d2d07775ea10f0d53c954e24ef49238ccad70f422ab9e1860ee76c8945",
+      "repository_sha256": "d1271e62530638e6fe8a3834bf6aa6a858a8ee04e27edd295491033282d721bb",
+      "redactions": [],
+      "changes_after_baseline": "USER-APPROVED re-pin 2026-10-31 20:30 KST: phase-2 Linux test hygiene (non-win32 SkipTest / isolation); original source hash retained; USER-APPROVED re-pin 2026-11-15 (fix failures found while testing on Windows): skip (not error) when the private Windows build under implementation/ is absent (FROZEN_BUILD_ABSENT); original source hash retained"
+    },
+    {
+      "path": "tests/test_compiler_candidate.py",
+      "original_sha256": "96f7127f51a7961d817731228d12b5c8bdb1381512c960f3920ecac6bdba06e2",
+      "repository_sha256": "b76f40aa42af638e696181d58c18fd175420919daa05b732cbc3e9ed60a63567",
+      "redactions": [],
+      "changes_after_baseline": "USER-APPROVED re-pin 2026-10-31 20:30 KST: phase-2 Linux test hygiene (non-win32 SkipTest / isolation); original source hash retained"
+    },
+    {
+      "path": "tests/test_foundry.py",
+      "original_sha256": "9483a57443743f49f23982476e6514873e719d838e34a85cc23e2e816466b4ec",
+      "repository_sha256": "67aa0218126b463bddc2679fe49cca9eb9240a4c4f0215abbf342df87cae100f",
+      "redactions": [],
+      "changes_after_baseline": "USER-APPROVED re-pin 2026-11-11: skip (not error) when private/never-committed inputs are absent (cores.lock.json); original source hash retained"
+    },
+    {
+      "path": "tests/test_packaging.py",
+      "original_sha256": "9d4e4b39daa3ec0339ee1df5e25ce97aef4ed74032023199c253fc623d22bfda",
+      "repository_sha256": "71814448c705511177da3f746f93ba230959d7354e1686507c7eb1be7617eb14",
+      "redactions": [],
+      "changes_after_baseline": "USER-APPROVED re-pin 2026-10-31 20:30 KST: phase-2 Linux test hygiene (non-win32 SkipTest / isolation); original source hash retained; USER-APPROVED re-pin 2026-11-15 (fix failures found while testing on Windows): skip (not error) when the never-committed packaging/build_portable.py is absent (PACKAGING_BUILDER_ABSENT); original source hash retained"
+    },
+    {
+      "path": "tests/test_python_identity.py",
+      "original_sha256": "cfded901ad855b547253a375ba608fc122c8097092d1e94a6e5aad61998b5d18",
+      "repository_sha256": "5cdb74d3da4e7fec11551d704b806c75ff3aebcb5ad23fe7f5cba50668cc3de9",
+      "redactions": [],
+      "changes_after_baseline": "USER-APPROVED re-pin 2026-10-31 20:30 KST: phase-2 Linux test hygiene (non-win32 SkipTest / isolation); original source hash retained (earlier: structured missing-installation handling or current fixed-worker regression; original source hash retained)"
+    },
+    {
+      "path": "tests/test_recovery_exchange.py",
+      "original_sha256": "ef4b0f27867014f5fa6a862d24ecdb3c74909f28778a09384e50c4b76a4b0378",
+      "repository_sha256": "c072082c2fd75e64d0290f2584e0069229b11c5e08b793c742f75921d1058224",
+      "redactions": [],
+      "changes_after_baseline": "USER-APPROVED re-pin 2026-11-11: skip (not error) when private/never-committed inputs are absent (cores.lock.json); original source hash retained"
+    },
+    {
+      "path": "tests/test_review_boundaries.py",
+      "original_sha256": "2e28f1c033522544db2b1532700fcb4479a1cbbff46db4cc5dcf4fdd41d4f9a5",
+      "repository_sha256": "2e28f1c033522544db2b1532700fcb4479a1cbbff46db4cc5dcf4fdd41d4f9a5",
+      "redactions": []
+    },
+    {
+      "path": "tests/test_web.py",
+      "original_sha256": "caffc955695eb1a9c66c530b296413bd1278690f26999bb265503446ad7f3a29",
+      "repository_sha256": "caffc955695eb1a9c66c530b296413bd1278690f26999bb265503446ad7f3a29",
+      "redactions": []
+    },
+    {
+      "path": "tests/__init__.py",
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "repository_sha256": "aaded7c199894007ecc639054f91310ad5d6ff86e0b0c84223f78fc45272568b",
+      "redactions": [],
+      "changes_after_baseline": "re-pin 2026-11-25 (user-requested pre-release tests): the suite resolves the temp folder first, because the default macOS one is behind a link Foundry refuses; original source hash retained"
+    },
+    {
+      "path": "packaging/frozen_entry.py",
+      "original_sha256": "720193b5392686171f31df86ba51607306a1e802f9d23b64f132c0749e71e273",
+      "repository_sha256": "720193b5392686171f31df86ba51607306a1e802f9d23b64f132c0749e71e273",
+      "redactions": []
+    },
+    {
+      "path": "packaging/launch.py",
+      "original_sha256": "e6c40c2db80082d673e38a70db8de073302eaec845b4e28015af950f748af528",
+      "repository_sha256": "585d45fa9e5613d11b23235dfd7746e7fbd980fa1990b88cc01e2bf5cea3a5c7",
+      "redactions": [],
+      "changes_after_baseline": "user-chosen re-pin 2026-11-17: preflight requires Python 3.12+ (3.11 raises no thread-start audit event, so runtime_guard cannot deny thread starts); original source hash retained"
+    },
+    {
+      "path": "packaging/frozen_qa.py",
+      "original_sha256": "7af915f121f2f338adf6cf76ce6c1ec86a8b496d5d3920f82a5bb81aeef70d59",
+      "repository_sha256": "7af915f121f2f338adf6cf76ce6c1ec86a8b496d5d3920f82a5bb81aeef70d59",
+      "redactions": []
+    }
+  ],
+  "authored_additions": [
+    {
+      "path": "tests/test_static_source.py",
+      "sha256": "d0cada3b95020bd58d996047e89278951378d5490c200678df78b827e8b6f481",
+      "purpose": "core-independent static source boundary tests"
+    },
+    {
+      "path": "tests/test_unavailable_dependencies.py",
+      "sha256": "16280782ef76d47131ea50ce505816602f50a7867d2d8a46b43424b19fc5a96c",
+      "purpose": "actual missing installation CLI paths and fail-closed pin/runtime checks"
+    },
+    {
+      "path": "foundry/runtime_guard.py",
+      "sha256": "017bb3e9f722fb0d96b7e3958f0888f8a56b588f3ed704c73d8dc71ab4272257",
+      "purpose": "thread-scoped audit-hook effect denial for reviewed adapter code (not an OS sandbox); USER-APPROVED 2026-10-31 19:26 KST; re-pinned 2026-11-17: refuses Python < 3.12 (no thread-start audit event), user-chosen Python 3.12+ requirement"
+    },
+    {
+      "path": "foundry/review/guarded_preflight.py",
+      "sha256": "dcf48ba587ab0358e674a3d31416966ed14489add5222935d129447866e9b1f2",
+      "purpose": "validate_captured_preflight wrapped in runtime_guard.deny_effects(); USER-APPROVED 2026-10-31 19:26 KST"
+    }
+  ]
+}

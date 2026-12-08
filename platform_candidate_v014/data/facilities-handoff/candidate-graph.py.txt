@@ -1,0 +1,49 @@
+"""Authored one-source LangGraph / closed-DSL compatibility preparation.
+
+No model/tool/I/O task, no upper/lower substitution. This is NOT admitted by
+the older A automatic-guard profile. New exact-source paired profile review
+and both native execution acceptances are required before claiming support.
+"""
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langchain_core.runnables import RunnableLambda
+from vendor.declarative_workflow import execute_definition
+
+DEFINITION = {'inputs': [{'name': 'input', 'required': True, 'type': 'string'}], 'outputStep': 'transform', 'steps': [{'config': {'expression': {'op': 'concat', 'args': [{'args': [{'op': 'literal', 'value': '시설 담당자 인계 초안\n자료 구분: 직접 작성한 시험 신고\n접수 상태: 검토 대기 / 작업 미승인\n\n신고 원문 시작\n'}, {'op': 'path', 'path': 'input.input'}, {'op': 'literal', 'value': '\n신고 원문 끝\n\n기본 확인사항\n1. 신고 장소와 현상을 담당자가 확인한다.\n2. 확인한 사실과 아직 확인하지 않은 내용을 구분해 기록한다.\n'}], 'op': 'concat'}, {'op': 'literal', 'value': '\n추가 검토 체크리스트\n1. 담당자는 신고 원문의 연락처 등 개인정보 포함 여부를 검토한다.\n2. 담당자는 현장 접근과 작업에 필요한 별도 권한을 확인한다.\n3. 담당자는 후속 담당자와 전달 범위를 확인한 뒤 별도로 인계한다.\n승인 경계: 이 문서는 초안이며 실제 승인, 발송, 배정 또는 수리 지시가 아니다.\n'}]}}, 'dependsOn': [], 'id': 'transform', 'kind': 'compute', 'title': 'transform'}], 'version': 1}
+
+
+class State(TypedDict):
+    payload: object
+    output: dict
+
+
+def transform(state):
+    # Execute only the bundled, hash-pinned first-party closed DSL, not arbitrary
+    # Python supplied by an imported agent. Native error class/message propagate.
+    return {"output": execute_definition(DEFINITION, state["payload"])["final_report"]["output"]}
+
+
+workflow = StateGraph(State)
+workflow.add_node("transform", transform)
+workflow.add_edge(START, "transform")
+workflow.add_edge("transform", END)
+_compiled_graph = workflow.compile()
+
+
+def core_fixture_entry(value):
+    """Compare A SDK + closed task with B DSL core on the mandatory17 inputs."""
+    return _compiled_graph.invoke({"payload": value})["output"]
+
+
+def invoke(value):
+    """Match Studio foundry_execution.requested_input before task execution.
+
+    This declared operational boundary is distinct from core fixture limits.
+    It is present in the original, not silently inserted in a converted output.
+    """
+    if type(value) is not dict or set(value) != {"input"} or type(value["input"]) is not str or len(value["input"]) > 1024:
+        raise ValueError("foundry_bounded_string_input_required")
+    return core_fixture_entry(value)
+
+
+graph = RunnableLambda(invoke)

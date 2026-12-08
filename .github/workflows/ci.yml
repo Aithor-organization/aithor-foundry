@@ -1,0 +1,99 @@
+# Tests on Windows, macOS and Linux (Python 3.12), then a hash-locked PyInstaller build on Windows and macOS.
+# Installed-SDK suites are not run here (SDK_NOT_RUN), exactly as in a local default run.
+# macOS minutes count 10x, so pull requests run Windows and Linux only; macOS runs on push to main and manual runs.
+# Actions are pinned to commit SHAs; the comment names the release each SHA belongs to.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest","ubuntu-latest"]' || '["windows-latest","ubuntu-latest","macos-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Interpreter
+        run: python -c "import sys, struct, tkinter; print(sys.version, struct.calcsize('P') * 8, 'bit', 'Tk', tkinter.TkVersion)"
+      # The desktop suites need a display; Linux runners have none, so they run under Xvfb.
+      - name: Root tests
+        if: runner.os != 'Linux'
+        run: python -B -m unittest discover -s tests -t .
+      - name: Root tests (Xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python -B -m unittest discover -s tests -t .
+      - name: Platform tests
+        if: runner.os != 'Linux'
+        run: python -B -m platform_candidate_v014.run_tests
+      - name: Platform tests (Xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python -B -m platform_candidate_v014.run_tests
+
+  build:
+    name: build (${{ matrix.os }})
+    needs: test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # No `include:` here: an include entry whose os is not in the list adds a job, which would bring macOS back on PRs.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["windows-latest","macos-latest"]') }}
+    env:
+      EXE: ${{ matrix.os == 'macos-latest' && 'dist/FoundryDeliveryCandidate.app/Contents/MacOS/FoundryDeliveryCandidate' || 'dist/FoundryDeliveryCandidate/FoundryDeliveryCandidate.exe' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      # A separate venv keeps PyInstaller out of the interpreter that runs the app.
+      - name: Build venv from the hash lock
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/build-venv"
+          if [ "$RUNNER_OS" = Windows ]; then BP="$RUNNER_TEMP/build-venv/Scripts/python.exe"; else BP="$RUNNER_TEMP/build-venv/bin/python"; fi
+          "$BP" -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: --no-deps -r platform_candidate_v014/build_pyinstaller.lock
+          "$BP" -m pip check
+          echo "BP=$BP" >> "$GITHUB_ENV"
+      - name: Build
+        shell: bash
+        run: '"$BP" -I -B platform_candidate_v014/build_program.py --source "$PWD" --output "$RUNNER_TEMP/build-out"'
+      - name: Built program --check
+        shell: bash
+        run: '"$RUNNER_TEMP/build-out/$EXE" --check'
+      - name: Keep receipt and build log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: build-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/build-out/BUILD_RECEIPT.json
+            ${{ runner.temp }}/build-out/build.log
+          if-no-files-found: warn
+          retention-days: 14

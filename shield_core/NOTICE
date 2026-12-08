@@ -1,0 +1,20 @@
+AgentShield
+Copyright 2026 Aithor
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+--------------------------------------------------------------------------------
+
+This product includes material from decionis/agent-safe-pipeline
+(https://github.com/decionis/agent-safe-pipeline), licensed under the
+Apache License, Version 2.0.
+
+Six canonicalisation conformance vectors under conformance/vectors/ are ported
+from that project -- as properties, not as digests, because the two canonical
+forms produce different bytes for the same input by design. Each vector records
+its origin in its `source` field; the porting rationale and the list of the six
+are in conformance/README.md.
+
+The dispatch re-verification barrier (`DispatchBarrier`, guarding the window
+between authorisation and execution) follows that project's
+`SafeExecutor.intentConforms()` design; see SECURITY-EVIDENCE.md, gap 2.

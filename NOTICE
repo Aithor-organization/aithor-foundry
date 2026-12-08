@@ -1,0 +1,22 @@
+AITHOR Agent Foundry
+Copyright 2026 AITHOR
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product bundles the following fonts, which are licensed under the
+SIL Open Font License, Version 1.1, not under the Apache License:
+
+  Pretendard (platform_candidate_v014/fonts/Pretendard-*.otf)
+    Copyright (c) 2021, Kil Hyung-jin, with Reserved Font Name Pretendard.
+    License: platform_candidate_v014/fonts/Pretendard-LICENSE.txt
+
+  JetBrains Mono (platform_candidate_v014/fonts/JetBrainsMono-Regular.ttf)
+    Copyright 2020 The JetBrains Mono Project Authors.
+    License: platform_candidate_v014/fonts/JetBrainsMono-OFL.txt
+
+This product bundles a subset of AgentShield (shield_core/agent_shield/),
+licensed under the Apache License, Version 2.0, with its own notice:
+  Copyright 2026 Aithor
+  License and notice: shield_core/LICENSE, shield_core/NOTICE
+  The AgentShield notice also credits decionis/agent-safe-pipeline
+  (https://github.com/decionis/agent-safe-pipeline), Apache License 2.0.

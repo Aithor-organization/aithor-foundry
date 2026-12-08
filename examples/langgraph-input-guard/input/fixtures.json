@@ -1,0 +1,38 @@
+[
+  {
+    "id": "0",
+    "input": {
+      "input": "hello foundry"
+    },
+    "expected": {
+      "answer": "RESULT: HELLO FOUNDRY"
+    }
+  },
+  {
+    "id": "1",
+    "input": {
+      "input": ""
+    },
+    "expected": {
+      "answer": "RESULT: "
+    }
+  },
+  {
+    "id": "2",
+    "input": {
+      "input": "한글"
+    },
+    "expected": {
+      "answer": "RESULT: 한글"
+    }
+  },
+  {
+    "id": "3",
+    "input": {
+      "input": "Straße"
+    },
+    "expected": {
+      "answer": "RESULT: STRASSE"
+    }
+  }
+]
