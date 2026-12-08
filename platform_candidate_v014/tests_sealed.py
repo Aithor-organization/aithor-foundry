@@ -338,6 +338,9 @@ class TooComplexSource(unittest.TestCase):
                 with self.assertRaises(Blocked): profile.propose(dict(files, **{'pyproject.toml': nested}), 1024)
         for expression in (b'"a"' + b'+"a"' * 3000, b'"a"' + b'.upper()' * 3000):
             with self.assertRaisesRegex(Blocked, 'SOURCE_TOO_COMPLEX'): profile.propose(blobs(**{'graph.py': GRAPH.replace(b'"[notice] "', expression)}), 1024)
+        # Where the C stack is smaller (Windows), the parser itself gives up first; that is still too complex, not a parse failure
+        with patch.object(sealed_profile.ast, 'parse', side_effect=RecursionError), self.assertRaisesRegex(Blocked, '^SOURCE_TOO_COMPLEX'):
+            profile.propose(blobs(), 1024)
 
 if __name__ == '__main__':
     unittest.main()

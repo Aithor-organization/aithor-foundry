@@ -167,7 +167,7 @@ Know these three first. Open the groups below for the details.
 
 ## Test results
 
-On this public repository (2026-12-08, macOS · Python 3.14) the default suite gives 412 passed · 13 skipped and `tests/` gives 267 passed · 62 skipped.
+On this public repository (2026-12-08, macOS · Python 3.14) the default suite gives 413 passed · 13 skipped and `tests/` gives 267 passed · 62 skipped.
 Skipped tests need private inputs this repository does not include and are not counted as passes; the installed-SDK and Docker checks are not in these numbers.
 How to run the tests is in [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md), and `tests/test_readme.py` compares the two example outputs at the top with real output.
 

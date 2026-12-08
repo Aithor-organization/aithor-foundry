@@ -1,5 +1,6 @@
 """The container check without Docker: what the two containers are given, how a report is judged, and what is refused
 before any container starts. tests_sealed_container_docker runs real containers."""
+import os
 import sys
 import tempfile
 import unittest
@@ -94,8 +95,14 @@ class Judge(unittest.TestCase):
         hosts = dict(PASSING, good={'raised': 'RuntimeError', 'message': 'x', 'network_attempts': 0, 'first_hosts': [1]})
         self.assertEqual(sc.judge(hosts, 200, 1, 0)[0], 'RUN_FAILED')
 
+    @unittest.skipIf(os.name == 'nt', 'Windows has no host user id; the container runs as nobody there')
     def test_root_is_refused(self):
         with patch('os.getuid', return_value=0), self.assertRaisesRegex(Blocked, 'CONTAINER_CHECK_ROOT_USER'): sc.isolation('n')
+
+    def test_on_windows_the_container_runs_as_nobody(self):
+        with patch('os.name', 'nt'):
+            command = sc.isolation('n')
+        self.assertEqual(command[command.index('--user') + 1], '65534:65534')
 
 
 class Stream(unittest.TestCase):
@@ -120,27 +127,33 @@ class Engine_(unittest.TestCase):
                 patch.object(cores, 'loop', return_value=cores.unavailable('Loop', 'unit test')), patch.object(sc, 'docker_ready', return_value=False), \
                 patch.object(sc.subprocess, 'Popen', side_effect=AssertionError('nothing may start')):
             engine, job = exported(Path(name))
-            text = review_view.sdk_text(engine, engine.get(job), engine.sdk_checks(job))
-            self.assertIn('Container check / 격리 실행 확인: NOT_RUN', text)
-            check = engine.run_container_check(job)
-            self.assertEqual((check['outcome'], check['source']), ('REJECTED', 'container_run'))
-            self.assertIn('CONTAINER_UNAVAILABLE', check['code'])
+            try:
+                text = review_view.sdk_text(engine, engine.get(job), engine.sdk_checks(job))
+                self.assertIn('Container check / 격리 실행 확인: NOT_RUN', text)
+                check = engine.run_container_check(job)
+                self.assertEqual((check['outcome'], check['source']), ('REJECTED', 'container_run'))
+                self.assertIn('CONTAINER_UNAVAILABLE', check['code'])
+            finally: engine.close()  # Windows cannot delete the workspace while its ledger is open
 
     def test_a_changed_package_is_refused_before_any_container(self):
         with tempfile.TemporaryDirectory() as name, patch.object(cores, 'shield', return_value=cores.unavailable('Shield', 'unit test')), \
                 patch.object(cores, 'loop', return_value=cores.unavailable('Loop', 'unit test')), patch.object(sc, 'docker_ready', return_value=True), \
                 patch.object(sc.subprocess, 'Popen', side_effect=AssertionError('nothing may start')):
             engine, job = exported(Path(name))
-            entry = Path(name) / 'out/source/foundry_entry.py'; entry.write_bytes(entry.read_bytes().replace(b'LIMIT = 200', b'LIMIT = 9999'))
-            self.assertIn('CONTAINER_CHECK_PACKAGE_CHANGED', engine.run_container_check(job)['code'])
+            try:
+                entry = Path(name) / 'out/source/foundry_entry.py'; entry.write_bytes(entry.read_bytes().replace(b'LIMIT = 200', b'LIMIT = 9999'))
+                self.assertIn('CONTAINER_CHECK_PACKAGE_CHANGED', engine.run_container_check(job)['code'])
+            finally: engine.close()  # Windows cannot delete the workspace while its ledger is open
 
     def test_other_profiles_are_not_checked_in_a_container(self):
         from tests.test_cloud_pure_logic import graph_blobs
         with tempfile.TemporaryDirectory() as name, patch.object(cores, 'shield', return_value=cores.unavailable('Shield', 'unit test')), \
                 patch.object(cores, 'loop', return_value=cores.unavailable('Loop', 'unit test')):
             root = Path(name); write_blobs(root / 'input', graph_blobs()); engine = Engine(root / 'work')
-            row = engine.prepare(root / 'input', 200)
-            with self.assertRaisesRegex(Blocked, 'CONTAINER_CHECK_SEALED_SDK_ONLY'): engine.run_container_check(row['id'])
+            try:
+                row = engine.prepare(root / 'input', 200)
+                with self.assertRaisesRegex(Blocked, 'CONTAINER_CHECK_SEALED_SDK_ONLY'): engine.run_container_check(row['id'])
+            finally: engine.close()  # Windows cannot delete the workspace while its ledger is open
 
 
 class Desktop(unittest.TestCase):

@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 from . import dashboard_theme as theme, step_guide
 from .dependencies import Blocked, cores, inventory, tree_digest
-from .desktop import Desktop, TEXT
+from .desktop import Desktop, TEXT, home_path
 from .engine import CALLS
 from .review_view import impact_text
 from .tests import fixtures
@@ -56,7 +56,7 @@ class Flow(unittest.TestCase):
         target = self.source.parent / (self.source.name + '-foundry')
         self.assertEqual((self.ui.destination.get(), target.exists()), (str(target), False))  # proposed, not created
         self.press('export')
-        self.assertEqual((self.state(), self.ui.guide_hint.cget('text'), (target / 'source/graph.py').is_file()), ('EXPORTED', str(target), True))
+        self.assertEqual((self.state(), self.ui.guide_hint.cget('text'), (target / 'source/graph.py').is_file()), ('EXPORTED', home_path(target), True))
         self.assertEqual(tree_digest(inventory(self.source)), self.original)
 
     def test_approval_without_the_tick_is_refused_by_the_engine(self):

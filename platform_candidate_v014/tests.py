@@ -1,5 +1,6 @@
 """Authored inert fixtures. No uploaded Python import or LangGraph execution."""
 import json
+import sys
 import tempfile
 import threading
 import unittest
@@ -599,6 +600,7 @@ class Tests(unittest.TestCase):
         one=b'langgraph==1.2.14 --hash=sha256:'+b'0'*64+b'\n'
         for bad in (b'langgraph>=1.2.14\n',b'langgraph==1.2.14\n',one+one,b'pydantic==2.14.2 --hash=sha256:'+b'0'*64+b'\n',one.replace(b'1.2.14',b'1.2.19')):
             with self.subTest(bad=bad),self.assertRaisesRegex(Blocked,'LOCK_INVALID'):sdk_delivery.lock_entries(bad)
+    @unittest.skipIf(sys.platform == 'win32', 'the installed-SDK check is Linux only; this case uses a POSIX venv layout')
     def test_sdk_environment_binds_installed_files_to_the_lock_hashed_wheels(self):
         import base64,hashlib,shutil
         from . import sdk_delivery
@@ -652,6 +654,7 @@ class Tests(unittest.TestCase):
             with contextlib.redirect_stdout(printed):self.assertEqual(sdk_delivery.main(self.sdk_args(out,pins,venv,house,out/'receipt')),2)
         self.assertEqual(json.loads(printed.getvalue()),{'status':'REJECTED','code':'OUTPUT_OVERLAPS_INPUT','native_sdk_execution':'NOT_RUN'})
         self.assertEqual([n for n in ('o1','o2','o3') if (self.root/n).exists()]+[p.name for p in out.iterdir() if p.name=='receipt'],[])
+    @unittest.skipIf(sys.platform == 'win32', 'the installed-SDK check is Linux only; this case uses a POSIX venv layout')
     def test_sdk_failure_after_start_is_reported_as_started_with_raw_output(self):
         import contextlib,io,subprocess
         from . import sdk_delivery
@@ -673,6 +676,7 @@ class Tests(unittest.TestCase):
             receipt=json.loads((target/'SDK_DELIVERY_FAILURE.json').read_text());self.assertEqual((receipt['status'],receipt['native_sdk_execution']),('SDK_RUN_FAILED_AFTER_START','STARTED_RESULT_NOT_CONFIRMED'))
             self.assertIn('not automatic',receipt['retry']);self.assertTrue(receipt['effects'].startswith('UNCONFIRMED'));self.assertFalse((target/'SDK_DELIVERY_RECEIPT.json').exists())
         self.assertEqual(((self.root/'f-SDK_RUN_TIMEOUT/child-stdout.bin').read_bytes(),(self.root/'f-SDK_RUN_TIMEOUT/child-stderr.bin').read_bytes()),(b'partial',b'killed'))
+    @unittest.skipIf(sys.platform == 'win32', 'the installed-SDK check is Linux only; this case uses a POSIX venv layout')
     def test_sdk_malformed_nested_child_output_still_ends_as_a_started_failure(self):
         import contextlib,io
         from . import sdk_delivery
@@ -731,6 +735,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(sdk_delivery.qualifications({'denied_events':[probe]})),1);self.assertEqual(sdk_delivery.qualifications({'denied_events':[dict(probe,phase='graph')]}),[])
         for change,code in ((lambda a:a['candidate'].update(source_sha256='0'*64),'SDK_OUTPUT_UNBOUND'),(lambda a:a['candidate'].update(cases=None),'SDK_OUTPUT_UNSUPPORTED'),(lambda a:a['original']['cases'][0].pop('output'),'SDK_OUTPUT_UNSUPPORTED')):
             with self.subTest(code=code),self.assertRaisesRegex(Blocked,code):variant(change)
+    @unittest.skipIf(sys.platform == 'win32', 'the installed-SDK check is Linux only; this case uses a POSIX venv layout')
     def test_sdk_child_failures_are_structured_and_marked_started(self):
         from . import sdk_delivery
         calls=[]

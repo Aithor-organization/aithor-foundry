@@ -54,6 +54,7 @@ MARK = 'FOUNDRY_CONTAINER_RESULT '
 def user():
     """The host user for the containers, so the check folder stays the operator's; root is refused (the code would run as root)."""
     import os
+    if os.name == 'nt': return '65534:65534'  # Docker Desktop runs Linux containers and has no host user to map; run as nobody
     if os.getuid() == 0 or os.getgid() == 0: raise Blocked('CONTAINER_CHECK_ROOT_USER: run Foundry as a normal user; the container would run the agent as root')
     return '%d:%d' % (os.getuid(), os.getgid())
 

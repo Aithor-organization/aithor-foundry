@@ -8,6 +8,7 @@ from .engine import Engine
 from . import review_view
 
 EVIDENCE=None  # set to a folder to keep each test's rejection evidence; None = system temp, removed after the test
+@unittest.skipIf(sys.platform == 'win32', 'the installed-SDK check is Linux only; these cases use a POSIX venv layout')
 class StartupTests(unittest.TestCase):
     def setUp(self):
         self.root=Path(tempfile.mkdtemp(prefix=self._testMethodName+'-',dir=EVIDENCE))

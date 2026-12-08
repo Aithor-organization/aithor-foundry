@@ -166,7 +166,7 @@ def detect(blobs):
             text = raw.decode('utf-8')
             if name.endswith('.py'): ast.parse(text)
             elif '\x00' in text: raise ValueError('NUL in a text data file')
-    except (ValueError, SyntaxError, UnicodeError, RecursionError): raise Blocked('SOURCE_PARSE_FAILED') from None
+    except (ValueError, SyntaxError, UnicodeError): raise Blocked('SOURCE_PARSE_FAILED') from None  # RecursionError: SOURCE_TOO_COMPLEX (bounded)
     mode = input_mode(tree)
     need(mode, 'SEALED_STATE_UNSUPPORTED: class State(TypedDict) with input: str, or a message state (class State(MessagesState), or messages: Annotated[list, add_messages]), is required')
     # The inserted def rebinds this module-level name, so any earlier binding or reference would silently change meaning.

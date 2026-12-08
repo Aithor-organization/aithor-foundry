@@ -19,16 +19,18 @@ class KoreanReview(unittest.TestCase):
             folder = Path(name) / 'in'
             for path, data in FILES.items(): (folder / path).parent.mkdir(parents=True, exist_ok=True); (folder / path).write_bytes(data)
             engine = Engine(Path(name) / 'ws'); job = engine.prepare(folder, 200)
-            job = job if type(job) is str else job.get('job') or job.get('id')
-            ko, en = review_view.build(engine, job, 'ko'), review_view.build(engine, job, 'en')
-            text, english = review_view.plain(ko), review_view.plain(en)
-            for words in ('foundry_entry.py 추가: 텍스트의 종류와 길이를 검사한 뒤 agent:triage(object)을 호출합니다',
-                          'frontend/ (웹 프론트엔드 폴더, 읽지 않음)', '넣음: images/logo.png', '원래 파일 전부 (바이트 그대로)',
-                          'A — 원래 플랫폼 소스', '  - httpx>=0.27'):
-                self.assertIn(words, text)
-            self.assertIn('added foundry_entry.py: checks the text', english)  # the English review is as before
-            self.assertIn('Plan hash: ' + engine.get(job)['plan_hash'], text)
-            self.assertIn('Plan hash: ' + engine.get(job)['plan_hash'], english)  # one plan, whichever language shows it
+            try:
+                job = job if type(job) is str else job.get('job') or job.get('id')
+                ko, en = review_view.build(engine, job, 'ko'), review_view.build(engine, job, 'en')
+                text, english = review_view.plain(ko), review_view.plain(en)
+                for words in ('foundry_entry.py 추가: 텍스트의 종류와 길이를 검사한 뒤 agent:triage(object)을 호출합니다',
+                              'frontend/ (웹 프론트엔드 폴더, 읽지 않음)', '넣음: images/logo.png', '원래 파일 전부 (바이트 그대로)',
+                              'A — 원래 플랫폼 소스', '  - httpx>=0.27'):
+                    self.assertIn(words, text)
+                self.assertIn('added foundry_entry.py: checks the text', english)  # the English review is as before
+                self.assertIn('Plan hash: ' + engine.get(job)['plan_hash'], text)
+                self.assertIn('Plan hash: ' + engine.get(job)['plan_hash'], english)  # one plan, whichever language shows it
+            finally: engine.close()  # Windows cannot delete the workspace while its ledger is open
 
     def test_an_unknown_statement_is_shown_as_written(self):
         self.assertEqual(review_ko.say('something new; RAW_FILES_UNSUPPORTED'), 'something new; RAW_FILES_UNSUPPORTED')
