@@ -608,13 +608,19 @@ def observe_workspace(root, allow_scratch):
     pending = [root]
     while pending:
         directory = pending.pop()
-        need(stat.S_ISDIR(directory.lstat().st_mode), 'SDK_WORKSPACE_CHANGED')
+        current = directory.lstat()
+        need(stat.S_ISDIR(current.st_mode) and not (getattr(current, 'st_file_attributes', 0) & 0x400),
+             'SDK_WORKSPACE_CHANGED')
         with os.scandir(directory) as entries:
             for item in entries:
                 # Count even empty host-created directories (e.g. Rosetta's cache).
-                info = item.stat(follow_symlinks=False)
+                # DirEntry.stat() reports zero links on Windows. Get the actual
+                # link count without following symlinks or traversing junctions.
+                path = Path(item.path)
+                info = path.lstat()
+                need(not (getattr(info, 'st_file_attributes', 0) & 0x400), 'SDK_WORKSPACE_SPECIAL_FILE')
                 if stat.S_ISDIR(info.st_mode):
-                    pending.append(Path(item.path))
+                    pending.append(path)
                     totals['directories'] += 1
                 else:
                     need(allow_scratch, 'SDK_UNEXPECTED_RESIDUE')

@@ -131,6 +131,13 @@ class ThirdDelivery(unittest.TestCase):
             sdk_delivery.observe_workspace(self.root, False)
         self.assertEqual(sdk_delivery.observe_workspace(self.root, True), {'files': 1, 'directories': 1, 'bytes': 3})
 
+    def test_workspace_observation_rejects_hardlinks_even_when_scratch_is_allowed(self):
+        original = self.root / 'original'
+        original.write_bytes(b'abc')
+        (self.root / 'alias').hardlink_to(original)
+        with self.assertRaisesRegex(Blocked, 'SDK_WORKSPACE_SPECIAL_FILE'):
+            sdk_delivery.observe_workspace(self.root, True)
+
     def test_expiry_and_future_policy_never_authorize(self):
         row = self.export()
         package = consumer.consume(row['export_path'], row['export_pins'])
