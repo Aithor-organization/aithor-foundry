@@ -58,6 +58,7 @@ platform_candidate_v014/intake.py
 platform_candidate_v014/ledger_chain.py
 platform_candidate_v014/legal_notices.py
 platform_candidate_v014/openai_tool_profile.py
+platform_candidate_v014/optimization.py
 platform_candidate_v014/output_rules.py
 platform_candidate_v014/policy_signature.py
 platform_candidate_v014/preflight.py

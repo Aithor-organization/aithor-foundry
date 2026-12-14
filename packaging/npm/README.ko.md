@@ -7,7 +7,7 @@ Node.js 22 이상과 CPython 3.12 이상이 필요합니다. 설치 파일에는
 검증받은 파일을 내려받은 폴더에서 실행하세요.
 
 ~~~sh
-npm install -g --ignore-scripts ./aithor-foundry-0.1.0-rc.1.tgz
+npm install -g --ignore-scripts ./aithor-foundry-0.1.0-rc.3.tgz
 aithor-foundry doctor --json
 aithor-foundry self-test
 aithor-foundry inspect ./my-agent --json
@@ -22,3 +22,5 @@ doctor는 화면을 띄우지 않고 설치 파일과 실행 환경을 확인합
 업데이트 전에 프로그램을 종료하고 작업 공간 전체를 백업하세요. 기본 위치는 ~/FoundryDeliveryCandidate입니다. 쓰기 모드로 처음 열면 기록 형식이 바뀔 수 있습니다. 이전 버전으로 돌아갈 때는 새 작업을 보존하고 이전 패키지와 그때의 백업을 함께 쓰세요. 'npm uninstall -g aithor-foundry'로 제거해도 작업 공간은 유지됩니다.
 
 선택 화면은 'aithor-foundry app --check'로 점검합니다. 프로그램을 종료하고 'aithor-foundry backup --out ./saved'로 백업한 뒤 출력 해시를 별도 보관하세요. 'aithor-foundry restore ./saved --sha256 SAVED_DIGEST --out ./restored'에서 SAVED_DIGEST를 그 해시로 바꾸면 새 폴더에 복원됩니다. 작업 공간 밖의 파일이나 외부 효과는 복원할 수 없습니다.
+
+rc.3의 `deliver --preview-container`는 별도 동의를 받고 후보를 Docker에서 오프라인으로 실행합니다. 이미지와 의존성 다운로드에는 네트워크가 필요합니다. `repair`와 `optimize`는 별도 입력 사본을 제안합니다. 지원 범위는 각 명령의 `--help`에서 확인하세요. 내보낸 사본은 `preflight 작업ID --require-evidence`로 Docker 검사 기록, 현재 SDK와 환경, 서명과 키 폐기 목록을 대조합니다. 증거가 빠지면 중단하며 자동 배포하지 않습니다.

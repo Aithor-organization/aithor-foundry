@@ -7,7 +7,7 @@ You need Node.js 22+ and CPython 3.12+ on PATH. Set FOUNDRY_PYTHON to the absolu
 From the folder containing the verified archive, run the following commands.
 
 ~~~sh
-npm install -g --ignore-scripts ./aithor-foundry-0.1.0-rc.1.tgz
+npm install -g --ignore-scripts ./aithor-foundry-0.1.0-rc.3.tgz
 aithor-foundry doctor --json
 aithor-foundry self-test
 aithor-foundry inspect ./my-agent --json
@@ -29,3 +29,5 @@ Before updating, close Foundry and copy the whole workspace (default ~/FoundryDe
 Only use a trusted installation and workspace. Local file hashes detect inconsistencies, not a replacement of both the files and manifest. Review findings and residual risks before using any output. No online model or release approval is provided.
 
 To check the optional desktop, run 'aithor-foundry app --check'. For a cold backup, run 'aithor-foundry backup --out ./saved' and retain the returned SHA-256 outside that directory. Restore into an unused folder with 'aithor-foundry restore ./saved --sha256 SAVED_DIGEST --out ./restored'. External exports and model effects are outside the workspace.
+
+In rc.3, `deliver --preview-container` asks before executing a candidate offline in Docker. Image and dependency downloads need the network. `repair` and `optimize` propose separate input drafts. Use `--help` for the supported patterns. For an exported copy, `preflight JOB --require-evidence` checks the local Docker record, current SDK and environment, signed policy and key revocations. Missing evidence stops the check. It never deploys the copy.

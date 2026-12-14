@@ -122,6 +122,9 @@ python -m unittest platform_candidate_v014.tests_frontend_contract
 | `B_UNAVAILABLE`, `A_UNAVAILABLE_FOR_CLOSED_JSON_B_PROFILE` | 이 입력은 그 형식으로 내보낼 수 없음 |
 | `SDK_CHECK_UNSUPPORTED_PROFILE`, `SDK_CHECK_A_PACKAGE_ONLY`, `SDK_CHECK_NEEDS_EXPORTED_A_PACKAGE`, `SDK_CHECK_UNAVAILABLE_EXPORT_PINS_UNRECORDED`, `SDK_ENVIRONMENT_NOT_CHOSEN` | 설치 SDK 검사를 시작할 수 없음 |
 | `CODE_EXECUTION_NOT_REQUESTED` | CLI `container-check`에 `--run-agent-code`가 없어 에이전트 코드를 실행하지 않음 |
+| `EXACT_RUN_CONFIRMATION_REQUIRED`, `PREVIEW_REQUIRES_SECURITY_REVIEW` | 별도 실행 동의가 다르거나 원본·후보의 보안 심사를 통과하지 못함 |
+| `PREVIEW_FAILED`, `CONTAINER_UNAVAILABLE` | 승인 전 검사 실패 또는 Docker 사용 불가 |
+| `ALREADY_PREVIEWED`, `PREVIEW_EVIDENCE_CHANGED` | 같은 계획의 재실행 또는 검사 기록 변경 |
 | `CONTAINER_CHECK_SEALED_SDK_ONLY`, `CONTAINER_CHECK_PACKAGE_CHANGED` | 격리 실행 확인을 시작할 수 없음 (봉인 SDK 에이전트가 아님, 내보낸 패키지가 바뀜). 결과에는 `CONTAINER_UNAVAILABLE`(Docker 없음)·`CONTAINER_CHECK_DEPENDENCY_UNSUPPORTED`(일반 요구사항이 아닌 의존성)·`CONTAINER_CHECK_ROOT_USER`(root로 실행)·`CONTAINER_PREPARE_FAILED`·`CONTAINER_CHECK_TIMED_OUT`·`CONTAINER_CHECK_OUTPUT_TOO_LARGE`·`CONTAINER_CHECK_CANCELLED`도 `REJECTED`로 남음 |
 | `SDK_RESULT_FOLDER_MISSING`, `SDK_RESULT_NOT_FOUND`, `SDK_RESULT_AMBIGUOUS`, `SDK_RESULT_MALFORMED`, `SDK_RESULT_CONTRADICTORY`, `SDK_RESULT_FOR_OTHER_PACKAGE` | 연결하려는 SDK 검사 결과를 받을 수 없음 |
 | `INVALID_JOB_ID`, `JOB_NOT_FOUND` | 작업 ID가 아니거나 없음 |
@@ -163,7 +166,7 @@ python -m unittest platform_candidate_v014.tests_frontend_contract
 다 쓰면 `close()`를 부릅니다.
 한 `Engine` 객체는 한 번에 한 스레드에서만 부르세요. 데스크톱 앱은 긴 호출을 다른 스레드에서 돌리는 동안 화면 쪽에서 엔진을 부르지 않습니다.
 
-### `prepare(source, limit=1000, cancel=None, reject_invisible=False, entry=None, reject_blank=False, output_limit=None, max_turns=None, agent_policy=None) -> row`
+### `prepare(source, limit=1000, cancel=None, reject_invisible=False, entry=None, reject_blank=False, output_limit=None, max_turns=None, agent_policy=None, check_env=False) -> row`
 
 에이전트 폴더를 읽어 받는 입력 형식(README 「받는 입력」) 중 하나에 맞는지 검사하고, 안전장치 변경 계획을 만듭니다.
 에이전트 코드를 import하거나 실행하지 않습니다. 원본 폴더에는 쓰지 않습니다. 원본 폴더가 작업공간과 겹치면
@@ -222,6 +225,7 @@ python -m unittest platform_candidate_v014.tests_frontend_contract
 | `mode` | 이 입력이 낼 수 있는 패키지, `A` 또는 `B` |
 | `actions` | 엔진이 지금 받는 호출. `actions(job)`과 같음 |
 | `next` | 작업을 다음으로 옮기는 호출. `'prepare'`는 다시 검사해야 한다는 뜻, `None`은 끝 |
+| `preview_available` | 현재 계획에 별도 동의로 Docker 검사를 요청할 수 있는지 표시합니다. Docker 가용성은 실행 시 확인합니다. |
 | `token` | `approve`에 넘길 값. 지금 승인할 수 없는 계획이면 `None` |
 
 같은 계획을 다시 부르면 쓰기 전까지 같은 토큰을 돌려주므로, 언어를 바꿔 다시 그려도 됩니다.
@@ -234,6 +238,13 @@ python -m unittest platform_candidate_v014.tests_frontend_contract
 
 엔진이 지금 받는 호출 이름입니다. 작업 상태, Foundry 버전, 보안 심사, 30분 제한, 이 프로세스의 승인을 모두 본 결과입니다.
 여기 있어도 호출 자체의 검사(원본 변경 등)에서 거부될 수 있습니다.
+
+### `preview_container(job, confirmation, review_token, cancel=None) -> row`
+
+지원하는 SDK 진입점과 기본 LangGraph 예제 형식에서 사용합니다. 정적 검토를 전부 보여 준 뒤 `RUN <계획 해시>`와 해당 검토 토큰을 받으세요.
+다운로드 단계에서 이미지와 의존성 이름이 외부로 나갈 수 있습니다. 의존성 설치와 후보 실행은 네트워크 없는 별도 컨테이너에서 진행합니다.
+실행을 시작하면 이전 계획은 거절 처리됩니다. 실패하면 새로 검사해야 합니다. 성공하면 결과와 의존성 목록의 해시를 포함한 새 작업을 반환합니다.
+새 작업의 검토 내용을 다시 보여 주고 별도의 승인 줄과 토큰을 받으세요. 실행 동의는 수정이나 배포를 허가하지 않습니다.
 
 ### `approve(job, confirmation, review_token=None)`
 
@@ -342,8 +353,10 @@ Linux x86_64와 CPython 3.14용 잠금 파일로만 준비할 수 있습니다. 
 ## 명령줄
 
 ```bash
-python -m platform_candidate_v014.cli inspect <폴더> --limit N [--json] [--reject-invisible] [--reject-blank] [--output-limit N] [--max-turns N] [--agent-policy JSON] [--entry 모듈:이름] [--workspace 경로]
-python -m platform_candidate_v014.cli deliver <폴더> --limit N --out <새 폴더> [--reject-invisible] [--reject-blank] [--output-limit N] [--max-turns N] [--agent-policy JSON] [--entry 모듈:이름] [--workspace 경로]
+python -m platform_candidate_v014.cli inspect <폴더> --limit N [--check-env] [--json] [--reject-invisible] [--reject-blank] [--output-limit N] [--max-turns N] [--agent-policy JSON] [--entry 모듈:이름] [--workspace 경로]
+python -m platform_candidate_v014.cli repair <작업 ID> --operation upper|lower|identity [--prefix 문구] [--out 폴더] [--json] [--workspace 경로]
+python -m platform_candidate_v014.cli optimize <작업 ID> --batch-function 모듈.py:함수 [--reuse-identical] [--usage 파일] [--out 폴더] [--json] [--workspace 경로]
+python -m platform_candidate_v014.cli deliver <폴더> --limit N [--check-env] [--preview-container] --out <새 폴더> [--reject-invisible] [--reject-blank] [--output-limit N] [--max-turns N] [--agent-policy JSON] [--entry 모듈:이름] [--workspace 경로]
 python -m platform_candidate_v014.cli export <작업 ID> --out <새 폴더> [--workspace 경로]
 python -m platform_candidate_v014.cli backup --out <새 폴더> [--workspace 경로]
 python -m platform_candidate_v014.cli restore <백업 폴더> --sha256 <백업 시 기록한 해시> --out <새 폴더>
@@ -353,7 +366,7 @@ python -m platform_candidate_v014.cli verify <패키지> --pins <별도 고정�
 python -m platform_candidate_v014.cli ledger-check [--workspace 경로]
 python -m platform_candidate_v014.cli studio-draft <폴더> --out 경로 [--workspace 경로]
 python -m platform_candidate_v014.cli compare-usage <작업 ID> <기록.json> [--max-cost-micros N] [--max-tokens N] [--no-cost-increase] [--workspace 경로]
-python -m platform_candidate_v014.cli preflight <작업 ID> [--check-env] [--policy-signature 파일 --policy-key 공개키 [--revoked-keys 파일]] [--venv 경로 --wheelhouse 경로] [--json] [--workspace 경로]
+python -m platform_candidate_v014.cli preflight <작업 ID> [--require-evidence] [--check-env] [--policy-signature 파일 --policy-key 공개키 [--revoked-keys 파일]] [--venv 경로 --wheelhouse 경로] [--json] [--workspace 경로]
 python -m platform_candidate_v014.cli container-check <작업 ID> --run-agent-code [--workspace 경로]
 ```
 
@@ -412,7 +425,46 @@ def agent(state):
 
 설치 SDK 검사 시 부모 프로세스가 자식 종료 후 전용 작업 폴더의 파일 수·총 바이트·폴더 수를 확인합니다. 파일 내용이나 이름은 요약에 남기지 않습니다. 임시 쓰기를 허용하지 않는 대상에서 파일이 남으면 실행 후 실패입니다. 실행 도중 삭제한 파일이나 폴더 밖의 효과, 네트워크 사용은 이 관측으로 판정할 수 없습니다.
 
-`preflight`는 저장된 핀으로 A 패키지를 다시 확인합니다. 로컬 시계 기준 정책 유효 기간, 설치 SDK 검사용 Linux x86_64와 대상 CPython, 보안 심사, 미고정 의존성, 네트워크·쓰기 후보를 확인합니다.
+### 승인 전 환경 점검과 실행 검사
+
+`inspect`와 `deliver`는 소스의 정적 진단과 함께 호스트·SDK 준비 상태와 운영상 주의점을 계획에 기록합니다. `--check-env`는 환경 변수 이름의 존재만 확인합니다.
+`preflight <작업 ID>`는 승인 대기 중 원본이 그대로인지 확인한 후 현 환경을 다시 점검합니다. 계획은 바뀌지 않습니다. 결과를 새 계획에 반영하려면 원본을 다시 검사하세요.
+이 단계에는 서명 검증이 없고, `ATTENTION`은 수동 검토가 필요한 항목입니다. 제한된 정적 사본 작성과 실제 운영 허가는 별개입니다.
+
+`deliver --preview-container` 또는 데스크톱의 승인 전 Docker 검사는 별도의 동의를 받습니다.
+입력 경계와 적용한 응답 제한, 잘못된 입력에서의 연결 시도, 모듈 로드 중 연결 시도, 하위 프로세스 생성과 임시 폴더 밖 파일 쓰기 시도를 관찰합니다.
+Python 수준의 관찰은 우회될 수 있습니다. 전체 시스템 호출, 취약점 부재, 실제 모델 응답이나 비용을 보증하지 않습니다.
+실행 전 의존성 다운로드에 네트워크가 필요하며 다운로드한 패키지는 별도 심사를 거치지 않습니다. 신뢰할 수 있는 Docker 환경을 사용하세요.
+
+### 차단한 셸 호출을 제거하는 사본
+
+`inspect examples/unsafe-shell-agent/input --limit 200 --json`은 위험한 코드를 차단하고 검토 ID를 출력합니다.
+이 예제는 입력을 대문자로 바꾸고 앞에 고정 문구를 붙이는 동작을 요구합니다. `repair 작업ID --operation upper --prefix "RESULT: " --json`으로 변경안을 확인합니다.
+명령 실행을 없애고 노드 전체를 지정한 텍스트 변환으로 교체합니다. 대문자, 소문자, 원문 유지 중 하나와 선택한 접두어만 허용합니다.
+단일 LangGraph 노드의 지원 형식만 처리하며 원본 예제의 예상 출력이 하나라도 다르면 중단합니다. 전체 동작의 동등성을 보장하지 않습니다.
+원본이 정적 검사에서 차단된 경우에만 `subprocess.run`의 단순 별칭 또는 단일 반환 `os.popen(...).read()` 형식도 처리합니다. 다른 호출, 조건, 부작용이 섞이면 거부합니다.
+`--json` 대신 `--out 새폴더`를 지정하고 `REPAIR <제안 해시>`에 동의하면 별도 보안 검사에서 차단 항목, graph.py 관련 지적, 새 발견 사항이 없는 새 입력 사본만 기록합니다. 의존성 잠금 파일 누락 등 기존 경고는 남을 수 있습니다.
+원본은 계속 차단됩니다. 사본에 대해 새로 검사하고 승인해야 내보낼 수 있습니다.
+
+### 반복 호출을 일괄 호출로 바꾸기
+
+먼저 `inspect`로 검사한 SDK 작업에 `optimize <작업 ID> --batch-function agent.py:request_each --json`을 실행하세요.
+예를 들어 `def request_each(model, cities): return [model.invoke(city) for city in cities]`의 반환식을 `model.batch(cities) if cities else []`로 바꾸는 차이와 두 트리 해시를 보여 줍니다.
+두 인자의 단순 리스트 컴프리헨션 또는 빈 리스트로 시작해 순서대로 `for/append`하는 함수만 지원합니다. 타입 힌트, 일반 주석과 docstring, 다중행 표현식 및 비동기 `ainvoke`→`abatch`도 지원합니다. 조건, 추가 부작용, 변수 그림자화는 거부합니다. 독립적인 입력 리스트와 순서를 보존하는 batch 구현이 필요합니다. 병렬성, 오류 처리, 비용이 달라질 수 있습니다.
+동일한 문자열 입력의 호출을 줄이려면 독립된 줄에 return을 작성한 동기 리스트 컴프리헨션에만 `--reuse-identical`을 명시합니다. 독립적이고 결정적인 호출, 같은 입력에 대한 결과 재사용, 불변 문자열 결과를 사용자가 확인해야 합니다. 생성된 코드는 문자열 리스트와 결과의 개수·문자열 자료형을 검사하고 원래 순서로 복원합니다. 빈 목록은 호출하지 않습니다. 이 선택은 제안 해시에 포함되고 사본 작성 때 재계산됩니다. 실제 호출 수나 비용 절감은 별도 측정이 필요합니다.
+`--usage`로 두 트리에 해당하는 외부 foundry-usage/1 또는 [호출별 foundry-usage/2 기록](MEASUREMENT.md)을 주면 같은 입력의 출력·모델과 사례별 비용을 비교합니다. 출력이나 모델이 바뀌거나 한 사례라도 비용이 늘면 사본 작성을 거부합니다.
+기록이 없으면 절감 여부는 미측정입니다. 외부 기록의 진위와 응답 품질은 별도 검토 대상입니다.
+
+`--json`을 빼고 `--out 새폴더`를 붙이면 터미널에서 `OPTIMIZE <제안 해시>`를 입력한 뒤 원본과 제안을 대조하고 보안 재심사를 거쳐 새 입력 사본을 만듭니다.
+원본이나 기존 승인 계획은 수정하지 않습니다. 사본을 새 입력으로 `deliver`하여 변경점과 보호 규칙을 다시 검토하고 승인하세요.
+
+### 내보낸 패키지 점검
+
+운영 인계 전에 `preflight 작업ID --require-evidence --check-env --venv 경로 --wheelhouse 경로 --policy-signature 서명파일 --policy-key 공개키 --revoked-keys 폐기목록`으로 검사할 수 있습니다.
+현재 버전으로 내보낸 A 사본과 생산자의 작업 공간이 필요합니다. 승인 전 검사, 해당 제안에 묶인 Docker 결과 파일과 이력, 준비한 SDK, 현재 환경, 정책 유효 기간, 서명과 로컬 키 폐기 목록을 대조합니다.
+문제가 있으면 종료 코드 2로 중단합니다. 통과한 경우에만 `handoff_evidence=COMPLETE`입니다. `release_authorized`는 계속 false입니다. 서명자 신뢰와 폐기 목록의 최신성, 운영 환경의 정책 집행은 운영자가 책임집니다.
+
+내보낸 뒤 `preflight`는 저장된 핀으로 A 패키지를 다시 확인합니다. 로컬 시계 기준 정책 유효 기간, 설치 SDK 검사용 Linux x86_64와 대상 CPython, 보안 심사, 미고정 의존성, 네트워크·쓰기 후보를 확인합니다.
 `--venv`와 `--wheelhouse`를 함께 주면 설치 파일을 잠금 해시와 대조합니다. 자동 설치나 패키지 실행은 없습니다.
 `--check-env`는 정적 분석에서 발견한 대문자 이름 최대 50개만 대조합니다. 빈 값도 존재로 세며 선택 입력일 수 있습니다. 동적 이름과 자격 증명 유효성은 판단하지 않습니다.
 `CHECKS_PASSED`는 확인 항목 통과(0), `ATTENTION`은 누락·미확인·미지원 또는 수동 검토 필요(2)입니다. 패키지나 환경 검증 거부 시에는 표준 오류로 사유를 보냅니다(2). 결과로 서명이나 배포 권한이 생기지 않습니다.
@@ -423,7 +475,7 @@ def agent(state):
 
 `container-check`는 내보낸 봉인 SDK 에이전트를 Docker 안에서 확인합니다(`run_container_check`). 에이전트 코드를 실행하므로 정적 검토와 분리했고,
 `--run-agent-code`가 없으면 아무것도 시작하지 않고 `CODE_EXECUTION_NOT_REQUESTED`로 거부합니다(종료 코드 2). 통과하면 0, 발견이 있거나 거부되면 2입니다.
-`inspect`·`deliver`·`export`는 에이전트 코드를 실행하지 않고 모델도 부르지 않습니다.
+`inspect`·기본 `deliver`·`export`는 에이전트 코드를 실행하지 않고 모델도 부르지 않습니다.
 
 `export`는 이미 승인·저장된 작업을 다시 검사하고 내보냅니다. 새로 승인하지 않습니다.
 

@@ -51,7 +51,7 @@ def check_export_budget(files):
 def revision():
     paths = [Path(__file__), Path(profile.__file__), Path(__file__).with_name('dependencies.py'), Path(__file__).with_name('desktop.py'), Path(pure.__file__), Path(projection.__file__), PRODUCT/'foundry/runtime.py', PRODUCT/'foundry/safety.py', PRODUCT/'foundry/identity.py']
     paths += [Path(studio_b.__file__),Path(workspace_lease.__file__),Path(facilities.__file__),Path(tool_profile.__file__),Path(profile.openai_tool_profile.__file__),Path(profile.crewai_flow_profile.__file__),Path(profile.crewai_flow_profile.reviewed.__file__),Path(profile.raw_profile.__file__),Path(runtime_policy.__file__),Path(security_review.__file__),Path(review_view.__file__),Path(review_view.__file__).with_name('review_ko.py'),Path(review_view.__file__).with_name('sealed_container.py'),Path(review_view.__file__).with_name('sealed_container_child.py'),Path(input_rules.__file__),Path(profile.sealed_profile.__file__),Path(profile.sealed_profile.wiring.__file__),Path(profile.compat.__file__),Path(profile.sdk_entry_profile.__file__),Path(profile.sdk_entry_profile.shapes.__file__),Path(profile.sdk_entry_profile.template.__file__),Path(profile.sdk_entry_profile.langgraph.__file__),Path(profile.compat.__file__).with_name('compat_aside.py'),Path(profile.compat.legal_notices.__file__)]
-    paths += [Path(__file__).with_name(name) for name in ('cli.py', 'agent_graph_openai.py', 'tool_reach.py', 'diagnostics.py', 'intake.py', 'preflight.py', 'output_rules.py', 'usage_comparison.py', 'human_presence.py', 'injection_scan.py', 'ledger_chain.py', 'workspace_copy.py', 'agent_policy.py', 'policy_signature.py', 'ed25519.py', 'sdk_delivery.py', 'sdk_delivery_child.py', 'sdk_targets.py')]
+    paths += [Path(__file__).with_name(name) for name in ('cli.py', 'agent_graph_openai.py', 'tool_reach.py', 'diagnostics.py', 'intake.py', 'preflight.py', 'output_rules.py', 'usage_comparison.py', 'human_presence.py', 'injection_scan.py', 'ledger_chain.py', 'workspace_copy.py', 'agent_policy.py', 'policy_signature.py', 'ed25519.py', 'sdk_delivery.py', 'sdk_delivery_child.py', 'sdk_targets.py', 'optimization.py')]
     paths += [facilities.DATA/name for name in sorted(facilities.DATA_PINS)]
     paths += [PRODUCT/'foundry'/name for name in ('cores.py','workers.py','shield_worker.py','source_check.py','loop_worker.mjs')]
     paths += [path for path in (PRODUCT/'cores.lock.json',PRODUCT/'shield_core/lock.json') if path.exists()]
@@ -203,7 +203,7 @@ class Engine:
         return ''
     def checkpoint(self, cancel):
         if cancel is not None and cancel.is_set(): raise Cancelled('CANCELLED')
-    def prepare(self, source, limit=1000, cancel=None, reject_invisible=False, entry=None, reject_blank=False, output_limit=None, max_turns=None, agent_policy=None):
+    def prepare(self, source, limit=1000, cancel=None, reject_invisible=False, entry=None, reject_blank=False, output_limit=None, max_turns=None, agent_policy=None, check_env=False):
         with self.lock:
             if agent_policy is not None:
                 from .agent_policy import validate
@@ -252,11 +252,19 @@ class Engine:
                 payload['impact']['changed'] = list(payload['impact']['changed']) + ['input guard also refuses empty or whitespace-only text']
             if reject_invisible:
                 payload['impact']['changed']=list(payload['impact']['changed'])+['input guard also refuses invisible and control characters (input_rules)']
-            raw = canonical(payload); hashed = digest(raw)
-            write_blobs(folder/'review', {'plan.json':raw})
-            with self.db: self.db.execute('INSERT INTO jobs(id,source,source_hash,payload,plan_hash,state,report_hash,export_path) VALUES(?,?,?,?,?,?,?,?)',(job,str(source),tree_digest(blobs),raw,hashed,'REVIEW_REQUIRED',None,None))
-            self.deadlines[job]=steady()+PLAN_SECONDS
-            return self.get(job)
+            if admission['profile'] != studio_b.PROFILE:
+                from . import preflight
+                payload['checks']['readiness'] = preflight.preview(payload, check_env=check_env)
+            return self._store_review(payload, folder, source)
+
+    def _store_review(self, payload, folder, source):
+        job = payload['job']
+        raw = canonical(payload); hashed = digest(raw)
+        write_blobs(folder/'review', {'plan.json':raw})
+        with self.db: self.db.execute('INSERT INTO jobs(id,source,source_hash,payload,plan_hash,state,report_hash,export_path) VALUES(?,?,?,?,?,?,?,?)',(job,str(source),payload['source_hash'],raw,hashed,'REVIEW_REQUIRED',None,None))
+        self.deadlines[job]=steady()+PLAN_SECONDS
+        return self.get(job)
+
     def bound(self, job, fresh_source=True):
         row=self.get(job); payload=row['payload']
         if revision()!=self.boot: raise Blocked('PRODUCT_REVISION_CHANGED: the files of this Foundry changed while it was running; restart it and inspect the folder again')
@@ -265,6 +273,16 @@ class Engine:
         before=inventory(self.folder(job)/'snapshot')
         admission,expected,diff=profile.propose(before,payload['limit'],invisible=input_rules.selected(payload),entry=payload.get('entry'),output_limit=profile.output_rules.selected(payload),max_turns=payload.get('max_turns'),agent_policy=payload.get('agent_policy'))
         if payload['job']!=job or tree_digest(before)!=row['source_hash'] or payload['source_hash']!=row['source_hash'] or tree_digest(expected)!=payload['candidate_hash'] or diff!=payload['diff']: raise Blocked('BINDING_CHANGED')
+        if proof := payload['checks'].get('dynamic_preview'):
+            previous = self.get(proof['previous_job'])
+            attempt = proof['attempt']
+            if not re.fullmatch('[0-9a-f]{32}', attempt):
+                raise Blocked('PREVIEW_EVIDENCE_CHANGED')
+            base = self.root / 'sdk-checks' / previous['id'] / attempt
+            if (previous['plan_hash'] != proof['previous_plan'] or proof['candidate_hash'] != payload['candidate_hash']
+                    or digest(read_file(base / 'result.json')) != proof['result_sha256']
+                    or digest(read_file(base / 'dependencies.json')) != proof['dependencies_sha256']):
+                raise Blocked('PREVIEW_EVIDENCE_CHANGED')
         if fresh_source and tree_digest(profile.compat.collect(row['source'])[0])!=row['source_hash']: raise Blocked('ORIGINAL_CHANGED')
         return row,before,expected
     def stopped(self,row):
@@ -727,6 +745,88 @@ class Engine:
                 self.sdk_record(job,attempt,'ERROR',output,source='gui_run',error=type(exc).__name__+': '+str(exc));raise
             self.sdk_record(job,attempt,'RESULT',output,result,source='gui_run')
             return self.sdk_checks(job)[-1]
+    def preview_container(self, job, confirmation, review_token, cancel=None):
+        """Consent to one isolated check only. Retire the old review even if the check fails."""
+        from . import sealed_container
+        with self.lock:
+            self._intact()
+            row, before, candidate = self.bound(job)
+            plan = row['payload']
+            if row['ledger_state'] != 'REVIEW_REQUIRED' or not self.in_time(row):
+                raise Blocked('APPROVAL_STATE_OR_EXPIRY')
+            if plan['profile'] not in (sealed_container.PROFILE, profile.PROFILE):
+                raise Blocked('CONTAINER_CHECK_SEALED_SDK_ONLY')
+            if plan['checks']['security_review']['status'] != 'REVIEWED':
+                raise Blocked('PREVIEW_REQUIRES_SECURITY_REVIEW')
+            if 'dynamic_preview' in plan['checks']:
+                raise Blocked('ALREADY_PREVIEWED')
+            if confirmation != 'RUN ' + row['plan_hash']:
+                raise Blocked('EXACT_RUN_CONFIRMATION_REQUIRED')
+            if not review_token or self.reviews.get(job) != (review_token, row['plan_hash']):
+                raise Blocked('REVIEW_TOKEN_REQUIRED')
+            if not sealed_container.docker_ready():
+                raise Blocked('CONTAINER_UNAVAILABLE')
+            facts = ({'framework': 'langgraph', 'exact_graph': True} if plan['profile'] == profile.PROFILE
+                     else profile.detect(before, plan.get('entry'))['entry_facts'])
+            req = tomllib.loads(before['pyproject.toml'].decode())['project'].get('dependencies', [])
+            requirements = sealed_container.requirements_of(req)
+            self.checkpoint(cancel)
+            presence = self._present('Foundry preview ' + job + ' ' + row['plan_hash'][:16])
+            import tempfile
+            with tempfile.TemporaryDirectory(dir=self.folder(job)) as tmp:
+                staged = Path(tmp) / 'candidate'
+                write_blobs(staged, candidate)
+                checked = security_review.recheck(plan['checks']['security_review'],
+                                                  no_authority(cores.shield(staged)), plan['profile'])
+                if checked['status'] != 'REVIEWED' or inventory(staged) != candidate:
+                    raise Blocked('PREVIEW_REQUIRES_SECURITY_REVIEW')
+            self._intact()
+            renewed, _, _ = self.bound(job)
+            if renewed['plan_hash'] != row['plan_hash'] or not self.in_time(row):
+                raise Blocked('APPROVAL_STATE_OR_EXPIRY')
+            # No write to the input, no export, no approval token usable after a run.
+            self.reject(job)
+            attempt = uuid.uuid4().hex
+            folder = self.root / 'sdk-checks' / job / attempt
+            no_link(self.root)
+            for parent in (folder.parent.parent, folder.parent):
+                parent.mkdir(exist_ok=True)
+                no_link(parent)
+            pins = dict(tree_sha256=plan['candidate_hash'], candidate_tree=plan['candidate_hash'],
+                        producer_revision=plan['revision'])
+            self.sdk_record(job, attempt, 'STARTED', folder, source='preview', human_presence=presence,
+                            reviewed_plan=row['plan_hash'])
+            try:
+                result = sealed_container.check_source(candidate, plan, pins, facts, plan['limit'], requirements, folder, cancel, preview=True)
+                self.sdk_record(job, attempt, 'RESULT', folder, result, source='preview')
+            except Exception as exc:
+                self.sdk_record(job, attempt, 'ERROR', folder, source='preview', error=type(exc).__name__)
+                raise
+            if (result['outcome'] != 'GUARD_OBSERVED_IN_CONTAINER'
+                    or result['native_sdk_execution'] != 'RUN_IN_CONTAINER_NO_NETWORK'
+                    or result['tree_sha256'] != plan['candidate_hash'] or result['producer_revision'] != self.boot
+                    or result['findings']):
+                raise Blocked('PREVIEW_FAILED: ' + result['outcome'])
+            self._intact()
+            renewed, _, _ = self.bound(job)
+            if renewed['plan_hash'] != row['plan_hash']:
+                raise Blocked('PLAN_OR_EVIDENCE_CHANGED')
+            self.checkpoint(cancel)
+            if not self.in_time(row):
+                raise Blocked('APPROVAL_STATE_OR_EXPIRY')
+            evidence = dict(previous_job=job, previous_plan=row['plan_hash'], attempt=attempt,
+                            candidate_hash=plan['candidate_hash'], outcome=result['outcome'],
+                            result_sha256=result['file_sha256'], image=result['image'],
+                            dependencies_sha256=digest(read_file(folder / 'dependencies.json')),
+                            preview_execution=result['native_sdk_execution'], release_authorized=False,
+                            observations=result['child']['effects'])
+            new = uuid.uuid4().hex
+            next_plan = dict(plan, job=new, checks=dict(plan['checks'], dynamic_preview=evidence))
+            destination = self.folder(new)
+            destination.mkdir()
+            write_blobs(destination / 'snapshot', before)
+            return self._store_review(next_plan, destination, row['source'])
+
     def run_container_check(self,job,cancel=None):
         """Container check of an exported sealed SDK agent (sealed_container); recorded like an installed-SDK check run here."""
         from . import sealed_container

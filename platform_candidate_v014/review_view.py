@@ -34,7 +34,17 @@ def build(engine,job,language='ko',expert=False):
     scan = plan.get('checks', {}).get('prompt_injection')
     note = ('\n' + injection_scan.text(scan, lang)) if scan and scan['total'] else ''
     add('security_review',security_review.text(shield,lang) + note,bool(note) or shield is None or shield['status']!='REVIEWED' or any(counts.get(d) for d in ('BLOCKING','NEEDS_APPROVAL','OPEN')))
-    if 'diagnostics' in plan: add('diagnostics',diagnostics.text(plan['diagnostics'],lang))
+    if 'diagnostics' in plan:
+        from . import preflight
+        diagnostic_text = diagnostics.text(plan['diagnostics'],lang)
+        if checks_before := plan['checks'].get('readiness'):
+            diagnostic_text += '\n' + preflight.summary(checks_before, lang)
+        if proof := plan['checks'].get('dynamic_preview'):
+            diagnostic_text += ('\n승인 전 Docker 입력 검사 · 모델 응답 미검증 · 의존성은 실행 시 결정됨'
+                                if lang == 'ko' else '\nDocker preview · model answer unchecked · dependencies resolved at run time')
+            diagnostic_text += '\n' + json.dumps(proof['observations'], sort_keys=True)
+            diagnostic_text += '\n' + proof['outcome'] + '\nSHA-256 ' + proof['result_sha256']
+        add('diagnostics', diagnostic_text)
     add('limit',str(plan['limit']))
     labels = []
     if 'agent_policy' in plan:
@@ -65,7 +75,10 @@ def build(engine,job,language='ko',expert=False):
     add('scope',SCOPE[lang])
     if expert:add('expert_plan',json.dumps(plan,ensure_ascii=False,indent=2))
     actions=engine.actions(job)
-    return {'job':row['id'],'state':row['state'],'plan_hash':row['plan_hash'],'profile':plan.get('profile'),'mode':mode,'stopped':engine.stopped(row),
+    preview = (row['ledger_state'] == 'REVIEW_REQUIRED' and 'approve' in actions
+               and plan.get('profile') in (profile.PROFILE, profile.sdk_entry_profile.PROFILE)
+               and shield and shield.get('status') == 'REVIEWED' and not plan['checks'].get('dynamic_preview'))
+    return {'preview_available':bool(preview),'job':row['id'],'state':row['state'],'plan_hash':row['plan_hash'],'profile':plan.get('profile'),'mode':mode,'stopped':engine.stopped(row),
             'sections':found,'actions':actions,'next':engine.next_call(row),'token':engine._issue_review(row) if 'approve' in actions else None}
 
 def plain(review):
@@ -126,7 +139,10 @@ def sdk_text(engine,row,checks):
     from . import sdk_targets
     target=sdk_targets.for_profile(row['payload'].get('profile'))
     if row['payload'].get('profile')==profile.sdk_entry_profile.PROFILE and not checks:
-        if not row['export_path']:return '\nContainer check / 격리 실행 확인: after export / 내보낸 뒤 가능\n'
+        if not row['export_path'] and row['payload'].get('checks', {}).get('dynamic_preview'):
+            return ''
+        if not row['export_path']:
+            return '\nDocker preview requires separate consent / 승인 전 Docker 검사에는 별도 동의가 필요합니다.\n'
         return ('\nContainer check / 격리 실행 확인: NOT_RUN — "Run container check" imports this package with its SDK inside Docker (no network) '
                 'and checks that the guard refuses bad input before anything leaves; the model answer is not checked. / '
                 '"격리 실행 확인"을 누르면 Docker 안(네트워크 없음)에서 이 패키지를 SDK와 함께 불러와, 잘못된 입력이 밖으로 나가기 전에 거부되는지 확인합니다. 모델 답은 확인하지 않습니다.\n')
@@ -144,6 +160,8 @@ def sdk_text(engine,row,checks):
         spec=sdk_targets.get(target or 'langgraph')
         return '\nInstalled %s SDK: NOT_RUN — choose an existing separately prepared hash-locked CPython %s venv and matching wheelhouse, or link a separate result. / 기존 해시 고정 venv와 해당 wheelhouse를 선택하거나 별도 결과를 연결하세요.\n' % (target or 'langgraph',spec['python'])
     lines=['','Installed-SDK check / 설치 SDK 검사 — only results whose package tree and producer revision equal the pins this job recorded at export (tree '+(row['export_pins'] or {}).get('tree_sha256','?')+') / 이 작업이 내보낼 때 기록한 pin(패키지 트리·생성기 리비전)과 일치하는 결과만 표시. A result file is not authenticated; now = the file when shown, not integrity / 결과 파일은 인증되지 않으며 now는 표시 시점 상태일 뿐 무결성이 아님']
+    if checks and all(c.get('source') == 'preview' for c in checks):
+        lines = ['', 'Pre-approval Docker run / 승인 전 Docker 검사 · 내보내기 전 기록']
     for number,check in enumerate(checks,1):
         outcome=check['outcome'];how={'gui_run':'run here / 여기서 실행','linked_folder':'linked folder / 연결한 폴더','container_run':'Docker container, no network / Docker 컨테이너, 네트워크 없음'}.get(check.get('source'),str(check.get('source')))
         lines.append('#'+str(number)+' '+outcome+' ('+check['native_sdk_execution']+') — '+how+' — '+check.get('at',check['started_at']))

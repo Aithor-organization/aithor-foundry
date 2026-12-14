@@ -285,7 +285,7 @@ class Desktop:
         else:self.widgets['cancel'].grid_remove()
         failed=self.status.get().startswith(strings['failed'])
         self.status_strip.configure(style=('err' if failed else tone)+'.Strip.TLabel')
-        if state=='EXPORTED':self.sdk_toggle.grid(row=2,column=0,columnspan=2,sticky='w',pady=(6,0))
+        if state=='EXPORTED' or (review and review.get('preview_available')):self.sdk_toggle.grid(row=2,column=0,columnspan=2,sticky='w',pady=(6,0))
         else:
             self.sdk_toggle.grid_remove()
             if self.sdk_open:self.sdk_open=False;self.sdk_panel.grid_remove()
@@ -372,14 +372,29 @@ class Desktop:
             from . import sdk_targets
             static_task=self.job and (sdk_targets.for_profile(row['payload'].get('profile')) is None or (hasattr(self.engine,'pack_inputs') and sdk_targets.for_profile(row['payload'].get('profile')) != 'langgraph'))
             for name in ('sdk_run','sdk_link'):
-                if name in self.widgets:self.widgets[name].configure(state='disabled' if static_task else 'normal')
+                if name in self.widgets:self.widgets[name].configure(state='disabled' if static_task or (self.review and self.review.get('preview_available')) else 'normal')
+            preview = bool(self.job and self.review and self.review.get('preview_available'))
             sealed_sdk=self.job and row['payload'].get('profile')==profile.sdk_entry_profile.PROFILE and bool(row['export_path'])
-            if 'container_run' in self.widgets:self.widgets['container_run'].configure(state='normal' if sealed_sdk else 'disabled')
+            if 'container_run' in self.widgets:
+                label = '승인 전 Docker 검사' if self.language.get() == 'ko' else 'Preview in Docker'
+                self.widgets['container_run'].configure(state='normal' if sealed_sdk or preview else 'disabled',
+                                                        text=label if preview else strings.get('container_run', 'Docker'))
         if self.failure:body=strings['reason']+'\n'+self.failure.replace(' — INPUT_GUIDANCE: ','\n\nINPUT_GUIDANCE: ')+'\n\n'+body
         self.text.configure(state='normal');self.text.delete('1.0','end');self.text.insert('end',input_rules.visible(body));self.text.configure(state='disabled')
         if hasattr(self,'stepper'):self.paint_dashboard()
     def submit(self,action,call):
         if self.busy:return
+        if action == 'container_run' and self.review and self.review.get('preview_available'):
+            from tkinter import messagebox
+            preview_hash = self.review['plan_hash']
+            ko = self.language.get() == 'ko'
+            warning = ('의존성 다운로드 시 네트워크를 사용합니다. 후보 코드는 네트워크가 꺼진 Docker에서 실행됩니다. '
+                       '기존 검토는 종료되며 변경하려면 다시 승인해야 합니다. 실행할까요?' if ko else
+                       'Dependencies download online. Run the candidate in Docker without network? '
+                       'This retires the current review. Changes require a new approval.')
+            if not messagebox.askyesno('Docker', warning + '\n' + preview_hash, parent=self.root, default='no'):
+                return
+            action = 'preview_container'
         self.busy=True;self.generation+=1;generation=self.generation;self.cancel_event=threading.Event();self.status.set(TEXT[self.language.get()]['waiting']);self.next.set(TEXT[self.language.get()]['cancel'])
         for name in ACTIONS:self.widgets[name].configure(state='disabled')
         if hasattr(self,'stepper'):self.status_row.grid();self.widgets['cancel'].grid(row=0,column=1,padx=(10,0))
@@ -403,6 +418,8 @@ class Desktop:
             # One press: approve exactly the ticked plan with the token of the review on screen, save its candidate, recheck it.
             self.engine.approve(job,'APPROVE '+confirm,token);return self.engine.save(job,cancel)
         calls={'inspect':lambda:self.engine.prepare(chosen_folder(source),whole(limit),cancel,invisible,entry=entry,reject_blank=blank,output_limit=whole(output_limit) if output_limit else None,max_turns=whole(turns) if turns else None,agent_policy=selected_policy()),'approve':approve,'reject':lambda:self.engine.reject(job),'apply':lambda:self.engine.save(job,cancel),'verify':lambda:self.engine.verify(job,cancel),'recover':lambda:self.engine.recover(job),'export':lambda:self.engine.export(job,destination,mode,cancel),'sdk_run':lambda:self.engine.run_sdk_check(chosen(),venv,wheelhouse,cancel),'sdk_link':lambda:self.engine.link_sdk_check(chosen(),folder),'container_run':lambda:self.engine.run_container_check(chosen(),cancel)}
+        if action == 'preview_container':
+            calls[action] = lambda: self.engine.preview_container(chosen(), 'RUN ' + preview_hash, token, cancel)
         def worker():
             try:result=calls[action]();self.queue.put((generation,action,result,None))
             except Exception as exc:self.queue.put((generation,action,None,type(exc).__name__+': '+str(exc)))
@@ -415,7 +432,7 @@ class Desktop:
             for name in ACTIONS:self.widgets[name].configure(state='normal')
             self.refresh()
             if generation==self.generation:
-                if action=='inspect' and not error:self.job=result['id'];self.confirm.set('');self.destination.set('');self.jobs.set(result['id']+' | '+result['state'])
+                if action in ('inspect','preview_container') and not error:self.job=result['id'];self.confirm.set('');self.destination.set('');self.jobs.set(result['id']+' | '+result['state'])
                 # Render the action message before appending persisted safety notices.
                 # The strip shows the refusal itself; its fix guidance goes to the review text and the guide card.
                 self.failure=error;self.paint_entry()

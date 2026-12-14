@@ -14,13 +14,15 @@ aithor-foundry self-test --json
 
 ## Install a verified archive
 
+The local rc.3 archive below is a development build. The published rc.1 commands above use the existing public version.
+
 The npm package contains a launcher, reviewed Python source, pinned data, fonts and third-party notices. It has no native executable, Python runtime, install hook or runtime npm dependencies. The optional Tk UI uses the existing interpreter. For CLI help use `aithor-foundry --help`. The local tarball commands below work without a registry account. Do not rely on a package name alone for provenance.
 
 Node.js 22 이상, npm, CPython 3.12 이상이 필요합니다. 원격 레지스트리에 같은 이름이 있어도 이 파일과 동일하다고 가정하지 마세요. 신뢰하는 경로로 받은 SHA-256을 먼저 확인하세요. macOS는 shasum, Linux는 sha256sum, Windows는 PowerShell의 Get-FileHash를 사용할 수 있습니다. 결과가 다르면 설치하지 마세요.
 
 ~~~sh
-shasum -a 256 aithor-foundry-0.1.0-rc.1.tgz
-npm install -g --offline --ignore-scripts ./aithor-foundry-0.1.0-rc.1.tgz
+shasum -a 256 aithor-foundry-0.1.0-rc.3.tgz
+npm install -g --offline --ignore-scripts ./aithor-foundry-0.1.0-rc.3.tgz
 aithor-foundry --version
 aithor-foundry doctor --json
 aithor-foundry self-test --json
@@ -29,7 +31,7 @@ aithor-foundry self-test --json
 전역 설치 권한 없이 한 번 검사할 때는 파일이 있는 폴더에서 실행하세요.
 
 ~~~sh
-npm exec --offline --yes --ignore-scripts --package=./aithor-foundry-0.1.0-rc.1.tgz -- aithor-foundry self-test --json
+npm exec --offline --yes --ignore-scripts --package=./aithor-foundry-0.1.0-rc.3.tgz -- aithor-foundry self-test --json
 ~~~
 
 - Python을 찾지 못하면 FOUNDRY_PYTHON에 신뢰하는 CPython 실행 파일의 절대 경로를 지정하세요. 설치 과정에서 Python이나 SDK를 내려받지 않습니다.
@@ -70,7 +72,7 @@ Use a clean public source checkout without operator cores. Choose a new output d
 
 ~~~sh
 python3.14 -I -B packaging/npm_release.py --out ../npm-out
-python3.14 -I -B packaging/npm_smoke.py ../npm-out/aithor-foundry-0.1.0-rc.1.tgz --gui
+python3.14 -I -B packaging/npm_smoke.py ../npm-out/aithor-foundry-0.1.0-rc.3.tgz --gui
 ~~~
 
 Omit --gui on a headless machine. The test installs the exact archive into a disposable prefix with networking disabled in npm, exercises the CLI, rejects tampering and verifies workspace preservation after reinstallation. On POSIX it also runs an interactive terminal round trip for the built-in example. The package receipt records all file hashes, npm integrity and the archive SHA-256. The CI job creates a test artifact only. A dry run does not verify ownership of the registry name, account permissions or publication.

@@ -148,6 +148,31 @@ def _admit(blobs, pins):
     need(expected == side['source'], 'CANDIDATE_NOT_DERIVED_FROM_ORIGINAL')
     need(plan.get('diff') == diff, 'PLAN_BINDING_MISMATCH')
     checks = plan.get('checks')
+    # Host observations and optional Docker preview belong to the producer.
+    # Never reclassify them as execution by the recipient or authorization to deploy.
+    if type(checks) is dict and 'readiness' in checks:
+        ready = checks['readiness']
+        need(type(ready) is dict and ready.get('stage') == 'BEFORE_APPROVAL'
+             and ready.get('candidate_hash') == pins['candidate_tree']
+             and ready.get('release_authorized') is False and ready.get('agent_execution') == 'NOT_RUN'
+             and ready.get('profile') == selected_profile and ready.get('runtime_policy') == {'status': 'NOT_ISSUED'},
+             'READINESS_MISMATCH')
+    if type(checks) is dict and 'dynamic_preview' in checks:
+        proof = checks['dynamic_preview']
+        effects = proof.get('observations') if type(proof) is dict else None
+        need(type(effects) is dict and set(effects) == {'process_attempts', 'outside_write_attempts',
+                                                         'import_network_attempts', 'scratch_opens'}
+             and all(type(n) is int and n >= 0 and (k == 'scratch_opens' or n == 0)
+                     for k, n in effects.items()), 'PREVIEW_MISMATCH')
+        need('readiness' in checks and all(type(proof.get(k)) is str and re.fullmatch('[0-9a-f]{32}', proof[k])
+                                           for k in ('previous_job', 'attempt')), 'PREVIEW_MISMATCH')
+        need(selected_profile in (profile.PROFILE, profile.sdk_entry_profile.PROFILE) and type(proof) is dict
+             and proof.get('candidate_hash') == pins['candidate_tree']
+             and proof.get('outcome') == 'GUARD_OBSERVED_IN_CONTAINER'
+             and proof.get('preview_execution') == 'RUN_IN_CONTAINER_NO_NETWORK'
+             and proof.get('release_authorized') is False
+             and all(type(proof.get(k)) is str and re.fullmatch('[0-9a-f]{64}', proof[k])
+                     for k in ('previous_plan', 'dependencies_sha256', 'result_sha256')), 'PREVIEW_MISMATCH')
     if type(checks) is dict and 'prompt_injection' in checks:
         need(canonical(checks['prompt_injection']) == canonical(injection_scan.scan(original)), 'PLAN_BINDING_MISMATCH')
     if 'diagnostics' in plan:

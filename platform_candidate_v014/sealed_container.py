@@ -30,7 +30,7 @@ import time
 import uuid
 from pathlib import Path
 from . import input_rules, output_rules
-from .dependencies import Blocked, canonical, digest, inventory, json_bytes, tree_digest, write_blobs
+from .dependencies import Blocked, read_file, canonical, digest, inventory, json_bytes, tree_digest, write_blobs
 
 PROFILE = 'sdk-agent-sealed-entry-static-v1-candidate'
 IMAGES = {'3.14': 'python:3.14-slim-bookworm@sha256:e60ad028afdcdd14772a3d46decf0eaf616720f9102aeb4397a2045ff6718c3d',
@@ -196,6 +196,13 @@ def check(export_path, pins, facts, limit, requirements, folder, cancel=None):
     if tree_digest(package) != pins['tree_sha256']: raise Blocked('CONTAINER_CHECK_PACKAGE_CHANGED: the exported package no longer has the tree its job pinned at export')
     source = {k[len('source/'):]: v for k, v in package.items() if k.startswith('source/')}
     if tree_digest(source) != pins['candidate_tree']: raise Blocked('CONTAINER_CHECK_PACKAGE_CHANGED: source/ is not the approved candidate')
+    return check_source(source, json_bytes(package['plan.json']), pins, facts, limit, requirements, folder, cancel)
+
+
+def check_source(source, plan, pins, facts, limit, requirements, folder, cancel=None, *, preview=False):
+    # Both exported packages and reviewed, not-yet-approved proposals use this isolated runner.
+    if tree_digest(source) != pins['candidate_tree']:
+        raise Blocked('CONTAINER_CHECK_PACKAGE_CHANGED')
     folder = Path(folder); folder.mkdir(parents=True)
     write_blobs(folder / 'source', source); (folder / 'env').mkdir()
     (folder / 'env' / 'requirements.txt').write_text(''.join(r + '\n' for r in requirements_of(requirements)))
@@ -208,18 +215,39 @@ def check(export_path, pins, facts, limit, requirements, folder, cancel=None):
     wheels = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((folder / 'env' / 'wheels').glob('*.whl')) if p.is_file() and not p.is_symlink()}
     (folder / 'dependencies.json').write_bytes(canonical({'resolved_at_check': True, 'reviewed': False, 'image': image,
                                                           'requirements': requirements, 'wheels_sha256': wheels}))
-    plan = json_bytes(package['plan.json'])
     selection = input_rules.selected(plan)
     output_limit = output_rules.selected(plan)
     sent, mark = probes(facts, limit, selection), secrets.token_hex(16)
+    if preview:
+        sent['preview'] = True
+        if facts.get('exact_graph'):
+            sent.update(exact_graph=True, good='x' * limit)
     if output_limit is not None:
         sent['output_limit'] = output_limit
+    if tree_digest(inventory(folder / 'source')) != pins['candidate_tree'] or read_file(folder / 'child.py') != CHILD.read_bytes():
+        raise Blocked('CONTAINER_CHECK_PACKAGE_CHANGED')
     code, stdout, marks = run(run_command(image, folder / 'env', folder / 'source', folder / 'child.py', dict(sent, mark=mark), name), RUN_TIMEOUT, cancel, name, folder / 'run.log')
     (folder / 'run.out').write_text(stdout)
     lines = [l[len(MARK) + len(mark) + 1:] for l in stdout.splitlines() if l.startswith(MARK + mark + ' ')]
     try: out = json.loads(lines[0]) if len(lines) == 1 and marks == 1 else None
     except ValueError: out = None
     outcome, findings, qualifications = judge(out, limit, len(sent['bad']), code, output_limit)
+    if preview and outcome == 'GUARD_OBSERVED_IN_CONTAINER':
+        effects = out.get('effects')
+        keys = {'process_attempts', 'outside_write_attempts', 'scratch_opens', 'import_network_attempts'}
+        if (type(effects) is not dict or set(effects) != keys
+                or not all(type(n) is int and n >= 0 for n in effects.values())):
+            outcome, findings = 'RUN_FAILED', ['missing preview observations']
+        else:
+            for key in sorted(keys - {'scratch_opens'}):
+                if effects[key]:
+                    findings.append(key)
+            if facts.get('exact_graph') and 'returned' not in out['good']:
+                findings.append('graph did not return at the input limit')
+            if facts.get('exact_graph') and out['good']['network_attempts']:
+                findings.append('unexpected graph network access')
+            if findings:
+                outcome = 'GUARD_FINDINGS'
     qualifications.append('%d dependency wheels resolved at check time, not reviewed (dependencies.json)' % len(wheels))
     result = {'outcome': outcome, 'native_sdk_execution': 'RUN_IN_CONTAINER_NO_NETWORK', 'findings': findings, 'qualifications': qualifications,
               'tree_sha256': pins['tree_sha256'], 'producer_revision': pins['producer_revision'], 'image': image, 'container_exit': code, 'child': out}

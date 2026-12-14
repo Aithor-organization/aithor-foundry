@@ -117,6 +117,19 @@ aithor-foundry verify ./guarded --pins ./receipt.json
 
 The receiver checks seven recorded hashes and reconstructs the proposed change without running the agent. A valid receipt establishes a match to the supplied hashes. Publisher identity and permission to run the agent require separate checks.
 
+## Before approval in the local rc.3 build
+
+The npm command above installs rc.1. Build or install the [local candidate](docs/NPM.md) to try these changes.
+
+- `inspect --check-env` includes host and SDK readiness in the review. Only environment variable names are checked. Recheck a pending job with `preflight JOB`.
+- `deliver --preview-container` asks for separate consent to run supported SDK or exact LangGraph candidates offline in Docker. Fetching dependencies uses the network. Review the new plan before approving a copy. The probes cannot establish security or verify live answers.
+- For the blocked shell example, use `inspect --json` to get the job ID. Preview `repair JOB --operation upper --prefix "RESULT: " --json` to replace command execution with a specified text transformation. All supplied example outputs must match. The original stays blocked.
+- `optimize JOB --batch-function agent.py:request_each --json` previews a narrow rewrite from independent list calls to batch. Check order, concurrency and pricing. Replacing `--json` with `--out new-input` requires explicit consent and a fresh security check. Review the draft as new input before delivery. [Workflow and limits](docs/API.md)
+
+- For an exported copy, `preflight JOB --require-evidence` checks the local Docker record, current SDK and environment, signed policy and key revocations. Missing evidence stops the check. It never deploys the copy.
+
+- `optimize --reuse-identical` can coalesce duplicate string inputs when repeated calls are deterministic and independent. [Measure calls, tokens and provider charges](docs/MEASUREMENT.md).
+
 ## Coverage
 
 | Input | What Foundry checks |
@@ -142,9 +155,9 @@ See [the input guide](docs/INPUTS.en.md) for file layouts, SDK versions and excl
 - Static review can miss unsafe behavior. Prompt injection warnings point to text worth reading. A short, well-formed injection can still pass the input check.
 - The guard covers the reviewed entry. Imports can have side effects. Give untrusted callers only plain input. Control alternate entry points and checkpoint resumes.
 - Approval covers one change. The terminal prompt alone cannot identify the operator. The optional OS check confirms device access. See [approval settings](docs/API.md#이력과-승인-확인).
-- **Optional checks execute agent code.** After export, installed-SDK checks require a prepared Linux x86_64 environment. The Docker check requires `--run-agent-code` and runs the agent without network access after preparing dependencies. These checks cannot certify a hostile program or measure real model quality.
+- **Optional checks execute agent code.** After export, installed-SDK checks require a prepared Linux x86_64 environment. The post-export Docker check requires `--run-agent-code` and runs the agent without network access after preparing dependencies. These checks cannot certify a hostile program or measure real model quality.
 
-## Test results
+## Test results for the published rc.1
 
 [GitHub Actions](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49256545525) tested the same archive on Windows, macOS and Linux, including installation, desktop launch, backup, restore and reinstallation. Interactive approval and receipt verification ran on macOS and Linux. See [test instructions](docs/LOCAL_SETUP.md) and [the archive smoke test](packaging/npm_smoke.py).
 

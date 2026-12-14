@@ -140,8 +140,8 @@ REASONS = {
     'invalid JSON': 'fixtures.json or langgraph.json is not plain JSON, or holds a number of more than 4300 digits. Fix: save it as valid UTF-8 JSON',
     'SOURCE_SURROGATE_UNSUPPORTED': 'a string escape in the source or fixtures is not a character. Fix: remove the \\ud800-\\udfff escape',
     'CANDIDATE_LAYOUT_UNSUPPORTED': SOURCE + 'the guard needs its own line there. Fix: write each definition line and its return on separate lines without a backslash',
-    'FIXTURE_REJECTED_BY_INPUT_RULES': 'an input in fixtures.json holds an invisible or control character and the rule that refuses them is on. '
-                                       'Fix: remove the character from that fixture, or turn the rule off',
+    'FIXTURE_REJECTED_BY_INPUT_RULES': 'an input in fixtures.json conflicts with the selected rule for blank text or invisible/control characters. '
+                                       'Fix: review the input contract and fixtures before changing the rule',
     'INPUT_LIMIT_INVALID': 'the maximum input characters must be a whole number. Fix: choose 1 to 10000',
     'PROJECT_IDENTITY_UNSUPPORTED': 'pyproject.toml name and version must be text of 1 to 100 characters. Fix: put both in quotes, e.g. version = "0.1.0"',
     'BASELINE_ORACLE_FAILED': 'an expected value in fixtures.json is not what the source computes. Fix: correct that expected value, or the source',
