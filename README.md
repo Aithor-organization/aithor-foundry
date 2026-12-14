@@ -12,11 +12,11 @@
 <p align="center">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue">
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776AB">
-  <img alt="npm archive candidate" src="https://img.shields.io/badge/npm%20archive-0.1.0--rc.1-blue">
+  <img alt="npm release candidate" src="https://img.shields.io/badge/npm-0.1.0--rc.1-blue">
 </p>
 
 **Release status · 14 December 2026**
-The [public Python snapshot](https://github.com/Aithor-organization/aithor-foundry/tree/d2353de534007f6a6e582c6bb2166f1e74794a25) is an alpha. This checkout adds a local npm release candidate. **The archive is unpublished.** The examples below work from the public source without npm.
+[aithor-foundry@0.1.0-rc.1](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1) is available as a release candidate under the `next` tag. Both examples below also work directly from the Python source.
 
 [Quick start](#quick-start) · [Two reviews](#two-reviews) · [Export and verify](#export-and-verify) · [Coverage](#coverage) · [Test results](#test-results) · [Documentation](#documentation)
 
@@ -27,7 +27,7 @@ Choose one route. Both use CPython 3.12 or later. The CLI works without Tk. The 
 | Route | Requirements | CLI | Desktop |
 |---|---|---|---|
 | Python checkout | CPython and the source folder | `foundry` | `foundry-app` |
-| Local npm archive | Node.js 22+, npm and CPython | `aithor-foundry` | `aithor-foundry app` |
+| npm release candidate | Node.js 22+, npm and CPython | `aithor-foundry` | `aithor-foundry app` |
 
 **Existing users** should close Foundry and [back up the workspace](docs/NPM.md#back-up-before-updating) before the first writable open. The default workspace is `~/FoundryDeliveryCandidate`. Use a separate workspace for the examples. On macOS use a directory under your home folder because path checks reject symlinks such as `/tmp`.
 
@@ -46,12 +46,12 @@ foundry --help
 
 Keep the checkout in place. The editable installation reads rules and fonts from it. To skip installation, use `python3 -m platform_candidate_v014.cli` in place of `foundry` from the repository root.
 
-### Local npm archive
+### npm release candidate
 
-If you received the candidate, verify it against a separately obtained SHA-256. Install the local file from the directory containing it. The archive contains source and data, uses your existing interpreter and has no installation hooks. Set `FOUNDRY_PYTHON` to the absolute path of a trusted interpreter if needed.
+Install Node.js 22+, npm and CPython 3.12+ first. The package uses your existing interpreter and has no install hooks. Set `FOUNDRY_PYTHON` to the absolute path of a trusted interpreter if needed.
 
 ```bash
-npm install -g --offline --ignore-scripts ./aithor-foundry-0.1.0-rc.1.tgz
+npm install -g --ignore-scripts aithor-foundry@0.1.0-rc.1
 aithor-foundry doctor --json
 aithor-foundry self-test --json
 ```
@@ -146,7 +146,7 @@ See [the input guide](docs/INPUTS.en.md) for file layouts, SDK versions and excl
 
 ## Test results
 
-The local candidate passed installation, terminal review, receipt verification, backup, restore and reinstallation on macOS arm64 and in Linux x86_64 containers. Windows hardware and public registry installation remain unverified. See [test instructions](docs/LOCAL_SETUP.md) and [the archive smoke test](packaging/npm_smoke.py).
+[GitHub Actions](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49256545525) tested the same archive on Windows, macOS and Linux, including installation, desktop launch, backup, restore and reinstallation. Interactive approval and receipt verification ran on macOS and Linux. See [test instructions](docs/LOCAL_SETUP.md) and [the archive smoke test](packaging/npm_smoke.py).
 
 Of [40 pinned example folders](docs/EXAMPLE_REVIEW_20261214.json), **13** reached review, **10** were blocked by security findings and **17** were refused for their format. These counts measure static acceptance in this sample. None of the 40 agents was run.
 
@@ -154,7 +154,7 @@ Of [40 pinned example folders](docs/EXAMPLE_REVIEW_20261214.json), **13** reache
 
 | Document | Contents |
 |---|---|
-| [docs/NPM.md](docs/NPM.md) | Local npm installation, workspace backups and building the archive |
+| [docs/NPM.md](docs/NPM.md) | npm installation, workspace backups and building the archive |
 | [docs/INPUTS.en.md](docs/INPUTS.en.md) | Accepted formats, what is left out, entry and dependency rules |
 | [docs/API.md](docs/API.md) (Korean) | Python API, exported package format, rules every screen must keep |
 | [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md) | Virtual environment, optional adapters, tests, building the app or EXE yourself |

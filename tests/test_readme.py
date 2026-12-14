@@ -56,7 +56,11 @@ class ReadmeDemo(unittest.TestCase):
         from platform_candidate_v014 import cli
         folder = ROOT / 'packaging/npm'
         meta = json.loads((folder / 'package.template.json').read_bytes())
+        package = f"{meta['name']}@{meta['version']}"
         archive = f"{meta['name']}-{meta['version']}.tgz"
+        guide = (ROOT / 'docs/NPM.md').read_text(encoding='utf-8')
+        self.assertIn('npm install -g --offline --ignore-scripts ./' + archive, guide)
+        self.assertIn('npm install -g --ignore-scripts ' + package, guide)
         files = (folder / 'files.txt').read_text().splitlines()
         self.assertEqual(files, sorted(set(files)))
         self.assertTrue(all((ROOT / file).is_file() for file in files))
@@ -64,7 +68,7 @@ class ReadmeDemo(unittest.TestCase):
         for name in READMES:
             text = (ROOT / name).read_text(encoding='utf-8')
             installs = re.findall(r'^npm install .+$', text, re.M)
-            self.assertEqual(installs, ['npm install -g --offline --ignore-scripts ./' + archive], name)
+            self.assertEqual(installs, ['npm install -g --ignore-scripts ' + package], name)
             commands = []
             for block in text.split('```')[1::2]:
                 for line in block.splitlines()[1:]:

@@ -1,5 +1,17 @@
 # Foundry through npm · npm 설치와 업데이트
 
+## Install from npm · 공개 레지스트리에서 설치
+
+[aithor-foundry@0.1.0-rc.1](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1) is a release candidate. Use Node.js 22+, npm and CPython 3.12+. Pin the version for a repeatable installation. Close Foundry and [back up the workspace](#back-up-before-updating) before upgrading.
+
+출시 후보를 설치하려면 아래처럼 버전을 지정하세요. 기존 사용자는 업데이트 전에 프로그램을 닫고 작업 공간을 백업하세요.
+
+~~~sh
+npm install -g --ignore-scripts aithor-foundry@0.1.0-rc.1
+aithor-foundry doctor --json
+aithor-foundry self-test --json
+~~~
+
 ## Install a verified archive
 
 The npm package contains a launcher, reviewed Python source, pinned data, fonts and third-party notices. It has no native executable, Python runtime, install hook or runtime npm dependencies. The optional Tk UI uses the existing interpreter. For CLI help use `aithor-foundry --help`. The local tarball commands below work without a registry account. Do not rely on a package name alone for provenance.

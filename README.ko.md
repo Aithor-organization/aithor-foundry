@@ -12,11 +12,11 @@
 <p align="center">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue">
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776AB">
-  <img alt="npm archive candidate" src="https://img.shields.io/badge/npm%20archive-0.1.0--rc.1-blue">
+  <img alt="npm release candidate" src="https://img.shields.io/badge/npm-0.1.0--rc.1-blue">
 </p>
 
 **배포 현황 · 2026년 12월 14일**
-[현재 공개된 Python 소스](https://github.com/Aithor-organization/aithor-foundry/tree/d2353de534007f6a6e582c6bb2166f1e74794a25)는 알파 버전입니다. 이 작업본에는 npm 출시 후보가 추가됐습니다. **npm 레지스트리에는 아직 등록하지 않았습니다.** 아래 두 예제는 공개 Python 소스만으로 확인할 수 있습니다.
+[aithor-foundry@0.1.0-rc.1](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1)을 공개했습니다. 이 버전은 `next` 태그로 배포한 출시 후보입니다. 아래 예제 두 개는 Python 소스만으로도 실행할 수 있습니다.
 
 [빠른 시작](#빠른-시작) · [두 가지 검사 결과](#두-가지-검사-결과) · [내보내기와 수신 검증](#내보내기와-수신-검증) · [지원 범위](#지원-범위) · [검증 결과](#검증-결과) · [문서](#문서)
 
@@ -27,7 +27,7 @@
 | 설치 경로 | 준비할 것 | 명령줄 | 데스크톱 |
 |---|---|---|---|
 | Python 소스 | CPython과 소스 폴더 | `foundry` | `foundry-app` |
-| 로컬 npm 파일 | Node.js 22 이상, npm, CPython | `aithor-foundry` | `aithor-foundry app` |
+| npm 출시 후보 | Node.js 22 이상, npm, CPython | `aithor-foundry` | `aithor-foundry app` |
 
 **기존 사용자**는 업데이트 전에 프로그램을 닫고 [작업 공간을 백업](docs/NPM.md#back-up-before-updating)하세요. 기본 위치는 `~/FoundryDeliveryCandidate`입니다. 예제에는 별도 작업 공간을 권장합니다. macOS의 `/tmp`는 심볼릭 링크라 검사에서 거부되므로 홈 폴더 아래에 두세요.
 
@@ -46,12 +46,12 @@ foundry --help
 
 편집 설치는 소스 폴더에서 규칙과 글꼴을 읽으므로 폴더를 유지하세요. 설치를 생략하려면 저장소 루트에서 `foundry` 대신 `python3 -m platform_candidate_v014.cli`를 사용하세요.
 
-### 로컬 npm 파일
+### npm 출시 후보
 
-출시 후보 파일을 받았다면 별도 경로로 받은 SHA-256과 비교한 뒤 파일이 있는 폴더에서 실행하세요. 패키지에는 소스와 데이터가 들어 있으며 설치 스크립트가 없습니다. 사용할 Python을 지정하려면 `FOUNDRY_PYTHON`에 실행 파일의 절대 경로를 설정하세요.
+Node.js 22 이상, npm, CPython 3.12 이상이 필요합니다. 설치 스크립트가 없으며 기존 Python을 사용합니다. 사용할 Python을 지정하려면 `FOUNDRY_PYTHON`에 실행 파일의 절대 경로를 설정하세요.
 
 ```bash
-npm install -g --offline --ignore-scripts ./aithor-foundry-0.1.0-rc.1.tgz
+npm install -g --ignore-scripts aithor-foundry@0.1.0-rc.1
 aithor-foundry doctor --json
 aithor-foundry self-test --json
 ```
@@ -146,7 +146,7 @@ aithor-foundry verify ./guarded --pins ./receipt.json
 
 ## 검증 결과
 
-로컬 출시 후보로 macOS arm64와 Linux x86_64 컨테이너에서 설치, 터미널 승인, 수신 검증, 백업·복원 및 재설치를 확인했습니다. Windows 실기와 공개 레지스트리 설치는 미검증입니다. [시험 방법](docs/LOCAL_SETUP.md)과 [설치 검증 코드](packaging/npm_smoke.py)를 확인하세요.
+[GitHub Actions](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49256545525)에서 동일한 npm 파일로 Windows, macOS, Linux의 설치, GUI 실행, 백업·복원 및 재설치를 확인했습니다. 터미널 승인과 수신 검증은 macOS와 Linux에서 확인했습니다. [시험 방법](docs/LOCAL_SETUP.md)과 [설치 검증 코드](packaging/npm_smoke.py)를 확인하세요.
 
 [버전을 고정한 예제 폴더 40개](docs/EXAMPLE_REVIEW_20261214.json) 중 **13개**는 검토 준비, **10개**는 보안 차단, **17개**는 형식 거부였습니다. 이 결과는 해당 표본에서 정적 검사가 받아들인 범위를 보여 줍니다. 40개 모두 에이전트는 실행하지 않았습니다.
 
