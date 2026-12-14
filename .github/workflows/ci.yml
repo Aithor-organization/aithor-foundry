@@ -22,7 +22,32 @@ env:
   PYTHONIOENCODING: utf-8
 
 jobs:
+  # Pack once on Linux so every runner installs the same executable CLI.
+  npm_archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Pack public sources only
+        if: ${{ hashFiles('release/public/build-public-stage.sh') == '' }}
+        shell: bash
+        run: python -I -B packaging/npm_release.py --out "$RUNNER_TEMP/npm-out"
+      - name: Share npm candidate
+        if: ${{ hashFiles('release/public/build-public-stage.sh') == '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: npm-candidate
+          path: ${{ runner.temp }}/npm-out/
+          if-no-files-found: error
+          retention-days: 14
+
   test:
+    needs: npm_archive
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -40,6 +65,29 @@ jobs:
       - name: Interpreter
         run: python -c "import sys, struct, tkinter; print(sys.version, struct.calcsize('P') * 8, 'bit', 'Tk', tkinter.TkVersion)"
       # The desktop suites need a display; Linux runners have none, so they run under Xvfb.
+      - name: Download npm candidate
+        if: ${{ hashFiles('release/public/build-public-stage.sh') == '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: npm-candidate
+          path: ${{ runner.temp }}/npm-out
+      - name: Verify and exercise source-only npm package
+        if: ${{ hashFiles('release/public/build-public-stage.sh') == '' }}
+        shell: bash
+        run: |
+          set -eu
+          node -e "if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Node 22+ required')"
+          npm --version
+          if [ "$RUNNER_OS" = macOS ]; then
+            (cd "$RUNNER_TEMP/npm-out" && shasum -a 256 -c SHA256SUMS)
+          else
+            (cd "$RUNNER_TEMP/npm-out" && sha256sum -c SHA256SUMS)
+          fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a python -I -B packaging/npm_smoke.py "$RUNNER_TEMP"/npm-out/*.tgz --gui
+          else
+            python -I -B packaging/npm_smoke.py "$RUNNER_TEMP"/npm-out/*.tgz --gui
+          fi
       - name: Root tests
         if: runner.os != 'Linux'
         run: python -B -m unittest discover -s tests -t .
@@ -52,29 +100,6 @@ jobs:
       - name: Platform tests (Xvfb)
         if: runner.os == 'Linux'
         run: xvfb-run -a python -B -m platform_candidate_v014.run_tests
-
-      # Only the sanitized public tree can produce an npm artifact. Never publish in CI.
-      - name: Build and exercise source-only npm package
-        if: ${{ hashFiles('release/public/build-public-stage.sh') == '' }}
-        shell: bash
-        run: |
-          set -eu
-          node -e "if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Node 22+ required')"
-          npm --version
-          python -I -B packaging/npm_release.py --out "$RUNNER_TEMP/npm-out"
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a python -I -B packaging/npm_smoke.py "$RUNNER_TEMP"/npm-out/*.tgz --gui
-          else
-            python -I -B packaging/npm_smoke.py "$RUNNER_TEMP"/npm-out/*.tgz --gui
-          fi
-      - name: Retain tested npm candidate
-        if: ${{ runner.os == 'Linux' && hashFiles('release/public/build-public-stage.sh') == '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: npm-candidate
-          path: ${{ runner.temp }}/npm-out/
-          if-no-files-found: error
-          retention-days: 14
 
   build:
     name: build (${{ matrix.os }})
