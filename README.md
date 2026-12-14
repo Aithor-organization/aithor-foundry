@@ -5,7 +5,7 @@
 <h1 align="center">AITHOR Foundry</h1>
 
 <p align="center">
-  <b>Review Python agents before running them. Export a separate copy with the exact change you approved.</b><br>
+  <b>Check Python agents for security risks and repeated model calls. Review changes before applying them to a copy.</b><br>
   <b>English</b> · <a href="README.ko.md">한국어</a>
 </p>
 
@@ -16,7 +16,7 @@
 </p>
 
 **Release status · 14 December 2026**
-[aithor-foundry@0.1.0-rc.1](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1) is available as a release candidate under the `next` tag. Both examples below also work directly from the Python source.
+The GitHub source is **0.1.0-rc.3**. The [npm package](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1) is **0.1.0-rc.1**. Use the Python source instructions below to try the new features.
 
 [Quick start](#quick-start) · [Two reviews](#two-reviews) · [Export and verify](#export-and-verify) · [Coverage](#coverage) · [Test results](#test-results) · [Documentation](#documentation)
 
@@ -117,18 +117,19 @@ aithor-foundry verify ./guarded --pins ./receipt.json
 
 The receiver checks seven recorded hashes and reconstructs the proposed change without running the agent. A valid receipt establishes a match to the supplied hashes. Publisher identity and permission to run the agent require separate checks.
 
-## Before approval in the local rc.3 build
+## Before approval in the rc.3 source
 
-The npm command above installs rc.1. Build or install the [local candidate](docs/NPM.md) to try these changes.
+Use `inspect --check-env` for host and SDK readiness without executing the agent. It checks only whether environment names are present. Recheck a pending review with `preflight JOB_ID`.
 
-- `inspect --check-env` includes host and SDK readiness in the review. Only environment variable names are checked. Recheck a pending job with `preflight JOB`.
-- `deliver --preview-container` asks for separate consent to run supported SDK or exact LangGraph candidates offline in Docker. Fetching dependencies uses the network. Review the new plan before approving a copy. The probes cannot establish security or verify live answers.
-- For the blocked shell example, use `inspect --json` to get the job ID. Preview `repair JOB --operation upper --prefix "RESULT: " --json` to replace command execution with a specified text transformation. All supplied example outputs must match. The original stays blocked.
-- `optimize JOB --batch-function agent.py:request_each --json` previews a narrow rewrite from independent list calls to batch. Check order, concurrency and pricing. Replacing `--json` with `--out new-input` requires explicit consent and a fresh security check. Review the draft as new input before delivery. [Workflow and limits](docs/API.md)
+**Remove a shell call.** Run the first example above with `inspect --json` and use the blocked review's `job` value. Preview `repair JOB_ID --operation upper --prefix "RESULT: " --json` to replace command execution with a text transformation. All supplied example outputs must match. The original stays blocked.
 
-- For an exported copy, `preflight JOB --require-evidence` checks the local Docker record, current SDK and environment, signed policy and key revocations. Missing evidence stops the check. It never deploys the copy.
+**Reduce repeated calls.** On a supported SDK input, `optimize JOB_ID --batch-function agent.py:request_each --json` previews batching independent calls. A simple synchronous list comprehension can also use `--reuse-identical` for deterministic string results. Avoid reuse when outputs should vary or each call has an effect, such as sending a notification.
 
-- `optimize --reuse-identical` can coalesce duplicate string inputs when repeated calls are deterministic and independent. [Measure calls, tokens and provider charges](docs/MEASUREMENT.md).
+For either command, replace `--json` with `--out new-input` to request a separate input copy after explicit consent and a security recheck. Review and approve the new input before exporting it. [Supported changes](docs/API.md) · [Measure per-request usage](docs/MEASUREMENT.md)
+
+**Observe execution.** On supported SDK entries and exact LangGraph profiles, `deliver --preview-container` asks for RUN consent before executing agent code in Docker. Image and dependency downloads use the network. The agent runs offline. A successful check produces a new plan with the observed evidence. Export requires separate APPROVE consent for that plan.
+
+**Review the handoff.** After export, `preflight JOB_ID --require-evidence` checks local Docker records, SDK files, environment, policy signature and key revocations in the producer workspace. Missing evidence stops the check. Passing it never deploys a copy or grants production authority.
 
 ## Coverage
 
@@ -157,9 +158,11 @@ See [the input guide](docs/INPUTS.en.md) for file layouts, SDK versions and excl
 - Approval covers one change. The terminal prompt alone cannot identify the operator. The optional OS check confirms device access. See [approval settings](docs/API.md#이력과-승인-확인).
 - **Optional checks execute agent code.** After export, installed-SDK checks require a prepared Linux x86_64 environment. The post-export Docker check requires `--run-agent-code` and runs the agent without network access after preparing dependencies. These checks cannot certify a hostile program or measure real model quality.
 
-## Test results for the published rc.1
+## Test results
 
-[GitHub Actions](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49256545525) tested the same archive on Windows, macOS and Linux, including installation, desktop launch, backup, restore and reinstallation. Interactive approval and receipt verification ran on macOS and Linux. See [test instructions](docs/LOCAL_SETUP.md) and [the archive smoke test](packaging/npm_smoke.py).
+The same rc.3 archive passed [installation, desktop launch, restore and reinstall on Windows and Linux, plus the Windows app build](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49296355555). See the [full platform run](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49297747358) and [test instructions](docs/LOCAL_SETUP.md).
+
+In the [local duplicate reuse example](docs/MEASUREMENT.md), Qwen2.5 0.5B processed three fixed lists with 13 calls and 568 tokens before the change and 7 calls and 305 tokens after it. Ordered outputs matched for all three. This example did not measure paid API charges.
 
 Of [40 pinned example folders](docs/EXAMPLE_REVIEW_20261214.json), **13** reached review, **10** were blocked by security findings and **17** were refused for their format. These counts measure static acceptance in this sample. None of the 40 agents was run.
 

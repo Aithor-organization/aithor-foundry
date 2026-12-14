@@ -5,7 +5,7 @@
 <h1 align="center">AITHOR Foundry</h1>
 
 <p align="center">
-  <b>Python 에이전트를 실행하기 전에 코드를 검토하고 승인한 변경만 별도 사본으로 내보냅니다.</b><br>
+  <b>Python 에이전트의 보안 위험과 반복 호출을 점검하고, 사람이 승인한 변경만 사본에 적용합니다.</b><br>
   <a href="README.md">English</a> · <b>한국어</b>
 </p>
 
@@ -16,7 +16,7 @@
 </p>
 
 **배포 현황 · 2026년 12월 14일**
-[aithor-foundry@0.1.0-rc.1](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1)을 공개했습니다. 이 버전은 `next` 태그로 배포한 출시 후보입니다. 아래 예제 두 개는 Python 소스만으로도 실행할 수 있습니다.
+GitHub 소스는 **0.1.0-rc.3**입니다. 현재 [npm에서 설치할 수 있는 버전](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1)은 **0.1.0-rc.1**입니다. 새 기능을 사용하려면 아래 Python 소스 설치 절차를 따르세요.
 
 [빠른 시작](#빠른-시작) · [두 가지 검사 결과](#두-가지-검사-결과) · [내보내기와 수신 검증](#내보내기와-수신-검증) · [지원 범위](#지원-범위) · [검증 결과](#검증-결과) · [문서](#문서)
 
@@ -117,18 +117,19 @@ aithor-foundry verify ./guarded --pins ./receipt.json
 
 수신자는 별도로 받은 해시 7개를 대조하고 에이전트를 실행하지 않고도 변경안을 다시 만듭니다. 검증에 통과하면 전달받은 고정값과 파일이 일치합니다. 게시자의 신원과 실제 운영 권한은 별도로 확인해야 합니다.
 
-## 로컬 rc.3에서 승인 전에 확인할 수 있는 것
+## rc.3 소스에서 승인 전에 확인할 수 있는 것
 
-위 npm 명령으로 설치되는 버전은 rc.1입니다. 아래 기능은 [로컬 후보판](docs/NPM.md)에 추가했습니다.
+`inspect --check-env`는 코드를 실행하지 않고 호스트와 SDK 준비 상태를 보여 줍니다. 환경 변수는 이름이 존재하는지만 확인합니다. 승인 대기 중에도 `preflight JOB_ID`로 다시 점검할 수 있습니다.
 
-- `inspect --check-env`로 호스트와 SDK 준비 상태를 검토합니다. 환경 변수는 이름의 존재만 확인합니다. `preflight 작업ID`로 승인 대기 중에 다시 점검할 수 있습니다.
-- `deliver --preview-container`는 별도 동의를 받아 지원하는 SDK와 지정된 LangGraph 형식을 Docker에서 실행합니다. 의존성을 받을 때만 외부 통신을 사용합니다. 결과가 포함된 새 계획을 검토한 후 사본 작성을 승인합니다. 이 검사로 취약점 부재나 실제 모델 응답까지 확인할 수는 없습니다.
-- 차단된 셸 예제는 `inspect --json`에서 작업 ID를 받아 `repair 작업ID --operation upper --prefix "RESULT: " --json`으로 명령 실행을 없애는 변경안을 확인하세요. 지정한 문자열 변환이 기존 예제의 예상 출력과 모두 일치해야 합니다. 원본은 계속 차단됩니다.
-- `optimize 작업ID --batch-function agent.py:request_each --json`은 독립적인 반복 호출을 일괄 호출로 바꾸는 제안을 보여 줍니다. 순서·동시성·요금을 확인하세요. `--json` 대신 `--out 새폴더`를 쓰면 별도 승인과 보안 재심사를 거쳐 입력 사본을 만듭니다. 사본은 다시 검사하고 승인해야 내보낼 수 있습니다. [절차와 한계](docs/API.md)
+**위험한 셸 호출을 없애려면** 위 첫 번째 예제를 `inspect --json`으로 검사하고, 차단 결과에 표시된 `job` 값을 사용하세요. `repair JOB_ID --operation upper --prefix "RESULT: " --json`은 명령 실행을 없애고 입력을 대문자로 바꾸는 차이를 보여 줍니다. 기존 예제의 예상 출력이 모두 일치해야 합니다. 원본은 계속 차단됩니다.
 
-- 내보낸 사본은 `preflight 작업ID --require-evidence`로 Docker 검사 기록, 현재 SDK와 환경, 서명과 키 폐기 목록을 대조합니다. 증거가 빠지면 중단하며 자동 배포하지 않습니다.
+**반복 호출을 줄이려면** 지원하는 SDK 입력에 `optimize JOB_ID --batch-function agent.py:request_each --json`을 사용하세요. 독립적인 호출을 묶는 변경안을 보여 줍니다. 단순 동기 리스트 컴프리헨션에서는 같은 문자열의 결과를 재사용하는 `--reuse-identical`도 선택할 수 있습니다. 결과가 달라지거나 요청마다 알림을 보내야 하는 작업에는 사용하지 마세요.
 
-- `optimize --reuse-identical`은 같은 문자열에 같은 결과가 보장되는 경우 한 번만 호출하고 원래 순서대로 복원합니다. [실측 절차와 청구 기록 형식](docs/MEASUREMENT.md)을 참고하세요.
+두 명령 모두 `--json` 대신 `--out 새폴더`를 지정하면 별도 승인과 보안 재검사를 거쳐 새 입력 사본을 만듭니다. 사본을 내보내려면 다시 검토하고 승인해야 합니다. [지원하는 수정과 최적화](docs/API.md) · [호출별 사용량을 측정하는 방법](docs/MEASUREMENT.md)
+
+**실행을 확인하려면** 지원하는 SDK 진입점이나 지정된 LangGraph 형식에 `deliver --preview-container`를 사용하세요. RUN에 동의하면 Docker에서 에이전트 코드를 실행합니다. 이미지와 의존성을 받을 때 외부 통신을 사용하며, 코드 실행 단계에서는 네트워크를 끕니다. 성공하면 검사 기록이 포함된 새 계획을 보여 줍니다. 이 계획에 별도로 APPROVE해야 사본을 내보냅니다.
+
+**운영 인계 전에는** 내보낸 사본에 대해 생산자 작업 공간에서 `preflight JOB_ID --require-evidence`로 검사 기록, SDK, 환경, 서명과 키 폐기 목록을 대조할 수 있습니다. 필요한 증거가 빠지면 중단합니다. 통과해도 자동 배포하거나 운영 권한을 부여하지 않습니다.
 
 ## 지원 범위
 
@@ -157,9 +158,11 @@ aithor-foundry verify ./guarded --pins ./receipt.json
 - 승인은 특정 변경에만 유효합니다. 터미널 입력만으로 승인자의 신원을 증명할 수 없습니다. 선택 사항인 [운영체제 사용자 확인](docs/API.md#이력과-승인-확인)은 기기 접근 권한을 확인합니다.
 - **별도 실행 검사는 에이전트 코드를 실행합니다.** 설치형 SDK 검사는 Linux x86_64에 별도 환경이 필요합니다. 내보낸 뒤의 Docker 검사는 `--run-agent-code`를 명시해야 하며 의존성 준비 후 네트워크를 끈 채 실행합니다. 악의적인 프로그램의 안전성이나 실제 모델 답변 품질은 보증하지 않습니다.
 
-## 공개된 rc.1 검증 결과
+## 검증 결과
 
-[GitHub Actions](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49256545525)에서 동일한 npm 파일로 Windows, macOS, Linux의 설치, GUI 실행, 백업·복원 및 재설치를 확인했습니다. 터미널 승인과 수신 검증은 macOS와 Linux에서 확인했습니다. [시험 방법](docs/LOCAL_SETUP.md)과 [설치 검증 코드](packaging/npm_smoke.py)를 확인하세요.
+동일한 rc.3 설치 파일로 [Windows·Linux에서 설치, GUI 실행, 복원, 재설치와 Windows 앱 빌드](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49296355555)를 확인했습니다. [전체 운영체제별 검사 기록](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49297747358)과 [테스트 방법](docs/LOCAL_SETUP.md)을 확인하세요.
+
+로컬 Qwen2.5 0.5B에 고정 질문 목록 3개를 입력한 [중복 제거 예제](docs/MEASUREMENT.md)에서는 호출이 13회에서 7회로, 토큰이 568개에서 305개로 줄었습니다. 세 목록 모두 출력과 순서가 일치했습니다. 이 수치는 해당 예제에서 측정한 값이며 유료 API 요금은 측정하지 않았습니다.
 
 [버전을 고정한 예제 폴더 40개](docs/EXAMPLE_REVIEW_20261214.json) 중 **13개**는 검토 준비, **10개**는 보안 차단, **17개**는 형식 거부였습니다. 이 결과는 해당 표본에서 정적 검사가 받아들인 범위를 보여 줍니다. 40개 모두 에이전트는 실행하지 않았습니다.
 
