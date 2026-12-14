@@ -6,7 +6,9 @@
 plain Python functions that call an SDK themselves.** Their code is sealed, never changed. For LangGraph Foundry puts a
 check node into the graph; for the others it adds one file, `foundry_entry.py`, that checks the input and then calls the agent.
 
-You can point Foundry at the agent repository as it is. `README*`, `*.md`, `LICENSE`, `docs/`, `.github/`, `.git`,
+Foundry keeps supported UTF-8 notices including LICENSE, NOTICE and COPYING in both original/ and source/ for folder and ZIP inputs. This takes precedence over document exclusions. It refuses missing, partially selected or unsupported license declarations. Patterns in project.license-files may use wildcards in the final path component only.
+
+You can point Foundry at the agent repository as it is. `README*`, `*.md`, `docs/`, `.github/`, `.git`,
 caches, virtual environments, lock files, `requirements*.txt`, `Dockerfile` and `.env.example` are left out of the package
 without being read, and listed on the approval screen. So is what a Python agent does not run: a web front end (`*.tsx`,
 `*.js`), Terraform, shell scripts, notebooks, pictures for the README, deployment folders such as `scripts/`, `deployment/`

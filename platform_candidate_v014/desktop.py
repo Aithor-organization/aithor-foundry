@@ -18,6 +18,14 @@ from .dependencies import Blocked,read_file,json_bytes,canonical
 TEXT={
 'en':{'title':'Foundry — Static source delivery candidate','source':'Input folder or ZIP (the original is never changed)','store':'Workspace','choose':'Browse','inspect':'Inspect','limit':'Maximum input characters','approve':'Approve and save','reject':'Reject','apply':'Save candidate and recheck','verify':'Recheck','recover':'Recover candidate','destination':'New folder to save','export':'Export','cancel':'Cancel','beginner':'Beginner','expert':'Expert','ready':'Ready. Select an input and inspect it.','next':'Next action','waiting':'Waiting; cancellation is available.','cancelled':'Cancellation requested. Saved files may require recovery.','failed':'Action failed:','a':'A — Independent original-platform source','b':'B — Studio native conversion (unavailable)','confirm':'I have read the security review and the change','done':'Saved','language':'한국어','persona':'Expert view'},
 'ko':{'title':'Foundry — 정적 소스 전달 후보','source':'입력 폴더 또는 ZIP (원본은 바뀌지 않습니다)','store':'작업 공간','choose':'찾아보기','inspect':'검사','limit':'최대 입력 글자 수','approve':'승인하고 저장','reject':'거절','apply':'후보 저장하고 재검사','verify':'다시 확인','recover':'후보 복구','destination':'저장할 새 폴더','export':'내보내기','cancel':'취소','beginner':'초보자','expert':'전문가','ready':'준비됨. 입력을 선택하고 검사하세요.','next':'다음 작업','waiting':'처리 중입니다. 취소할 수 있습니다.','cancelled':'취소를 요청했습니다. 저장된 파일은 복구가 필요할 수 있습니다.','failed':'작업 실패:','a':'A — 원래 플랫폼의 독립 소스','b':'B — Studio 네이티브 변환 (사용 불가)','confirm':'보안 심사와 변경 내용을 확인했습니다','done':'저장됨','language':'English','persona':'전문가 보기'}}
+TEXT['en']['agent_policy']='OpenAI tool policy (JSON or file path)'
+TEXT['ko']['agent_policy']='OpenAI 도구 정책 (JSON 또는 파일 경로)'
+TEXT['en']['max_turns']='OpenAI turns (1–10)'
+TEXT['ko']['max_turns']='OpenAI 최대 턴 (1~10)'
+TEXT['en']['output_limit']='Output limit per field (optional)'
+TEXT['ko']['output_limit']='출력 필드별 글자 수 제한 (선택)'
+TEXT['en']['blank']='Refuse blank text'
+TEXT['ko']['blank']='빈칸만 있는 입력 거부'
 TEXT['en']['invisible']='Also refuse invisible and control characters'
 TEXT['ko']['invisible']='보이지 않는 문자·제어 문자도 거부'
 TEXT['en'].update(card_input='Input',card_guide='What to do now',more='Details',less='Hide details',card_jobs='Saved jobs',card_review='Review',card_sdk='Checks that run agent code (optional)',sdk_show='Show options',sdk_hide='Hide options',refused='Refused',reason='Why it was refused',
@@ -85,6 +93,21 @@ class Desktop:
         self.options=ttk.Frame(card,style='Card.TFrame')
         limits=self.field(self.options,'limit',self.limit,width=8)
         widget=ttk.Checkbutton(limits,text='',variable=self.invisible,onvalue='1',offvalue='0',style='Card.TCheckbutton');widget.pack(side='left',padx=(14,0));self.labels['invisible']=widget;self.widgets['invisible']=widget
+        self.output_limit = tk.StringVar(self.root)
+        output_row = self.field(self.options, 'output_limit', self.output_limit, width=8)
+        self.max_turns = tk.StringVar(self.root)
+        self.label('max_turns', output_row, 215, 'Muted.Card.TLabel').pack(side='left', padx=(12, 6))
+        self.widgets['max_turns'] = ttk.Entry(output_row, textvariable=self.max_turns, width=4)
+        self.widgets['max_turns'].pack(side='left')
+        self.max_turns.trace_add('write', lambda *_: self.paint_options())
+        self.output_limit.trace_add('write', lambda *_: self.paint_options())
+        self.agent_policy = tk.StringVar(self.root)
+        self.field(self.options, 'agent_policy', self.agent_policy, self.pick_policy)
+        self.agent_policy.trace_add('write', lambda *_: self.paint_options())
+        self.blank = tk.StringVar(self.root, value='0')
+        widget = ttk.Checkbutton(self.options, variable=self.blank, onvalue='1', offvalue='0', style='Card.TCheckbutton')
+        widget.pack(anchor='w', pady=(4, 0))
+        self.labels['blank'] = self.widgets['blank'] = widget
         # Shown only when an inspection found several starting points: the choice is passed as --entry and is part of the plan.
         self.entry=tk.StringVar(self.root);self.entry_box=ttk.Frame(card,style='Card.TFrame')
         self.label('entry_pick',self.entry_box,380,'Muted.Card.TLabel').pack(anchor='w',pady=(10,5))
@@ -166,11 +189,22 @@ class Desktop:
         self.guide_open=not self.guide_open;self.paint_dashboard()
     def toggle_options(self):
         self.options_open=not self.options_open;self.paint_options()
+    def pick_policy(self):
+        selected = filedialog.askopenfilename(parent=self.root, filetypes=[('JSON', '*.json')])
+        if selected:
+            self.agent_policy.set(selected)
     def paint_options(self):
         """Link text carries the limit in force, so a closed panel hides no setting that matters."""
         if not hasattr(self,'options_toggle'):return
         strings=TEXT[self.language.get()];note=strings['limit_unit']%(self.limit.get().strip() or '?')
+        if hasattr(self, 'output_limit') and self.output_limit.get().strip():
+            note += (' · 출력 ' if self.language.get() == 'ko' else ' · output ') + self.output_limit.get().strip()[:6]
+        if hasattr(self, 'agent_policy') and self.agent_policy.get().strip():
+            note += ' · 도구 정책' if self.language.get() == 'ko' else ' · tool policy'
+        if hasattr(self, 'max_turns') and self.max_turns.get().strip():
+            note += (' · 턴 ' if self.language.get() == 'ko' else ' · turns ') + self.max_turns.get().strip()[:3]
         if self.invisible.get()=='1':note+=' · '+strings['invisible']
+        if hasattr(self, 'blank') and self.blank.get()=='1': note += ' · ' + strings['blank']
         self.options_toggle.configure(text=strings['less'] if self.options_open else strings['options']+' · '+note)
         shown(self.options,self.options_open,fill='x')
     def paint_approve(self):
@@ -291,7 +325,13 @@ class Desktop:
         if value:
             row=self.engine.get(value);self.job=value;self.failure=None;self.source.set(row['source'])
             if hasattr(self,'entry'):self.entry.set(row['payload'].get('entry') or '');self.paint_entry()
-            self.limit.set(str(row['payload']['limit']));self.invisible.set('1' if 'input_rules' in row['payload'] else '0');self.confirm.set('');self.destination.set('');self.render()
+            rule = row['payload'].get('input_rules', {}).get('rule')
+            if hasattr(self, 'agent_policy'):
+                self.agent_policy.set(json.dumps(row['payload']['agent_policy'], sort_keys=True) if 'agent_policy' in row['payload'] else '')
+            if hasattr(self, 'max_turns'): self.max_turns.set(str(row['payload'].get('max_turns', '')))
+            if hasattr(self, 'output_limit'): self.output_limit.set(str(profile.output_rules.selected(row['payload']) or ''))
+            if hasattr(self, 'blank'): self.blank.set('1' if rule in (input_rules.BLANK, input_rules.BOTH) else '0')
+            self.limit.set(str(row['payload']['limit']));self.invisible.set('1' if rule in (input_rules.RULE, input_rules.BOTH) else '0');self.confirm.set('');self.destination.set('');self.render()
     def render(self,status_override=None):
         lang=self.language.get();strings=TEXT[lang];self.root.title(strings['title'])
         for key,widget in self.labels.items():widget.configure(text=strings[key])
@@ -345,6 +385,15 @@ class Desktop:
         if hasattr(self,'stepper'):self.status_row.grid();self.widgets['cancel'].grid(row=0,column=1,padx=(10,0))
         # Snapshot UI values are captured in the GUI thread; Tcl variables must not
         # be read from the worker. The action dispatch below supplies frozen args.
+        policy_text = self.agent_policy.get().strip() if hasattr(self, 'agent_policy') else ''
+        def selected_policy():
+            from .agent_policy import read
+            if policy_text.startswith('{'):
+                return json_bytes(policy_text.encode('utf-8'))
+            return read(policy_text) if policy_text else None
+        turns = self.max_turns.get().strip() if hasattr(self, 'max_turns') else ''
+        output_limit = self.output_limit.get().strip() if hasattr(self, 'output_limit') else ''
+        blank = hasattr(self,'blank') and self.blank.get() == '1'
         job=self.job;source=self.source.get();limit=self.limit.get();invisible=self.invisible.get()=='1';entry=self.entry.get().strip() or None if hasattr(self,'entry') else None;confirm=self.confirm.get();token=self.review['token'] if self.review else None;destination=self.destination.get();mode=self.mode.get();cancel=self.cancel_event
         venv=self.sdk_venv.get().strip();wheelhouse=self.sdk_wheelhouse.get().strip();folder=self.sdk_folder.get().strip()
         def chosen():
@@ -353,7 +402,7 @@ class Desktop:
         def approve():
             # One press: approve exactly the ticked plan with the token of the review on screen, save its candidate, recheck it.
             self.engine.approve(job,'APPROVE '+confirm,token);return self.engine.save(job,cancel)
-        calls={'inspect':lambda:self.engine.prepare(chosen_folder(source),whole(limit),cancel,invisible,entry=entry),'approve':approve,'reject':lambda:self.engine.reject(job),'apply':lambda:self.engine.save(job,cancel),'verify':lambda:self.engine.verify(job,cancel),'recover':lambda:self.engine.recover(job),'export':lambda:self.engine.export(job,destination,mode,cancel),'sdk_run':lambda:self.engine.run_sdk_check(chosen(),venv,wheelhouse,cancel),'sdk_link':lambda:self.engine.link_sdk_check(chosen(),folder),'container_run':lambda:self.engine.run_container_check(chosen(),cancel)}
+        calls={'inspect':lambda:self.engine.prepare(chosen_folder(source),whole(limit),cancel,invisible,entry=entry,reject_blank=blank,output_limit=whole(output_limit) if output_limit else None,max_turns=whole(turns) if turns else None,agent_policy=selected_policy()),'approve':approve,'reject':lambda:self.engine.reject(job),'apply':lambda:self.engine.save(job,cancel),'verify':lambda:self.engine.verify(job,cancel),'recover':lambda:self.engine.recover(job),'export':lambda:self.engine.export(job,destination,mode,cancel),'sdk_run':lambda:self.engine.run_sdk_check(chosen(),venv,wheelhouse,cancel),'sdk_link':lambda:self.engine.link_sdk_check(chosen(),folder),'container_run':lambda:self.engine.run_container_check(chosen(),cancel)}
         def worker():
             try:result=calls[action]();self.queue.put((generation,action,result,None))
             except Exception as exc:self.queue.put((generation,action,None,type(exc).__name__+': '+str(exc)))

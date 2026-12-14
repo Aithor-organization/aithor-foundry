@@ -125,7 +125,7 @@ class Sealed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             self.assertEqual(profile.detect(inventory(pure_fixtures(Path(root))))['profile'], profile.PROFILE)
 
-    def test_export_records_sealed_nodes_and_the_consumer_refuses_the_package(self):
+    def test_export_records_sealed_nodes_and_consumer_rechecks_structure(self):
         from .engine import Engine
         with tempfile.TemporaryDirectory() as temp, patch.object(cores, 'shield', return_value=cores.unavailable('Shield', 'unit test')), \
                 patch.object(cores, 'loop', return_value=cores.unavailable('Loop', 'unit test')):
@@ -142,7 +142,11 @@ class Sealed(unittest.TestCase):
                 policy = json.loads((root / 'out/runtime-policy.json').read_bytes())['policy']
                 self.assertTrue(policy['budgets']['llm_calls'].startswith('NOT_BOUNDED'))
                 ast.parse((root / 'out/source/graph.py').read_text())
-                with self.assertRaisesRegex(Blocked, 'SEALED_PACKAGE_CONSUMPTION_UNSUPPORTED'): consumer._admit(inventory(root / 'out'), {})
+                pins = engine.get(row['id'])['export_pins']
+                result = consumer.consume(root / 'out', pins)
+                self.assertEqual(result['fixture_status'], 'SEALED_NOT_EVALUATED')
+                self.assertIsNone(result['runtime'])
+                self.assertFalse(result['package_python_imported_or_executed'])
             finally:
                 engine.close()
 

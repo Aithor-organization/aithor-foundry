@@ -34,13 +34,20 @@ class ContainerCheck(unittest.TestCase):
                     patch.object(cores, 'loop', return_value=cores.unavailable('Loop', 'container test')):
                 root = Path(tmp); write_blobs(root / 'input', blobs); engine = Engine(root / 'work')
                 try:
-                    row = engine.prepare(root / 'input', 200); job = row['id']
+                    row = engine.prepare(root / 'input', 3 if name == 'openai-agents' else 200,
+                                         reject_blank=True, reject_invisible=True, output_limit=128, max_turns=2 if name == 'openai-agents' else None,
+                                         agent_policy=dict(max_output_tokens=64, max_tool_calls=1, tools={'weather': {'city': 16}},
+                                                           handoffs=['billing']) if name == 'openai-agents' else None)
+                    job = row['id']
                     engine.approve(job, 'APPROVE ' + row['plan_hash'], engine.review(job)['token']); engine.apply(job); engine.verify(job)
                     engine.export(job, root / 'out')
                     check = engine.run_container_check(job)
                     self.assertEqual((check['outcome'], check.get('findings'), check['native_sdk_execution']),
                                      ('GUARD_OBSERVED_IN_CONTAINER', [], 'RUN_IN_CONTAINER_NO_NETWORK'), check)
-                    self.assertTrue(all(p['network_attempts'] == 0 for p in check['child']['bad']) if 'child' in check else True)
+                    import json
+                    observed = json.loads(Path(check['file']).read_bytes())['child']
+                    self.assertTrue(observed['bad'] and all(p['network_attempts'] == 0 for p in observed['bad']))
+                    self.assertEqual(observed['output_probes'], ['preserved', 'rejected', 'rejected', 'rejected'])
                 finally:
                     engine.close()
 

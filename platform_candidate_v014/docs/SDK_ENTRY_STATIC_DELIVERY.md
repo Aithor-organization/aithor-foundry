@@ -161,10 +161,13 @@ call found" means no direct path was found, not that the tool is safe. Names are
 function's own body, in source order (closures see the enclosing function's names; a parameter is shown as unresolved), not
 by following branches or loops: a name rebound on one branch only is read as its last binding. Other frameworks keep the sealed notice as before.
 
-The consumer in this repository refuses these packages (`SEALED_PACKAGE_CONSUMPTION_UNSUPPORTED`), as it refuses sealed
-LangGraph packages.
+The static consumer checks the seven external pins and regenerates the entry using the reviewed selection and input rules. It reports SEALED_NOT_EVALUATED and grants no execution authority.
+
+The optional `--reject-blank` rule rejects empty strings and text consisting only of whitespace. On keyed inputs it checks each value. It preserves accepted text exactly. An example conflicting with a selected rule stops review.
 
 ## Container check (optional, Docker)
+
+The successful probe fits the approved limit even for limits below five. When the reviewed rules require it, the check also sends empty, whitespace-only and zero-width text as refusal probes.
 
 Foundry's review never imports or runs the sealed code. The container check is separate and runs it: after export,
 `Engine.run_container_check` (the app's "Run container check (Docker, runs agent code)", `cli container-check <job>
@@ -195,3 +198,9 @@ this is the agent's own failure: a dependency the SDK version no longer accepts,
 `AGENT_FAILED_BEFORE_NETWORK`, not a pass. It is observed with stand-in keys and no network; an agent that checks the key itself,
 or reads a setting the deployment provides, can fail here and work there, so read the error it reports. Without Docker nothing runs and the attempt is recorded as `REJECTED: CONTAINER_UNAVAILABLE`.
 The isolation is Docker's; Foundry adds no sandbox of its own.
+
+## Optional entry controls
+
+With `--output-limit N` the entry checks the final SDK return value after the call. A string of at most N Python characters is returned unchanged. Other values are rejected. Named-state LangGraph entries returning a dictionary refuse this option. This check cannot undo calls or validate intermediate tool arguments. Tests in Docker use fixed response values with the generated guard, without a provider response.
+
+With `--max-turns N` the OpenAI Agents object entry passes the approved integer (1 through 10) to `Runner.run`. Other entry types refuse this setting. It limits turns in that invocation. It does not bound billing, parallel tools, nested calls or retries. Omitting both options preserves the original entry template.

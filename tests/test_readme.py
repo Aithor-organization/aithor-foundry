@@ -1,5 +1,8 @@
 """The demo at the top of README.md and README.ko.md must be real output: each `$ foundry ...` line is run (as the
 installed `foundry` command's module) against a temporary workspace, and the lines printed under it must appear in what the command actually writes."""
+import json
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -48,6 +51,32 @@ class ReadmeDemo(unittest.TestCase):
                         printed = result.stdout.split('\n')
                         start = printed.index(expected[0])
                         self.assertEqual(printed[start:start + len(expected)], expected)
+
+    def test_candidate_commands_and_archive_are_in_sync(self):
+        from platform_candidate_v014 import cli
+        folder = ROOT / 'packaging/npm'
+        meta = json.loads((folder / 'package.template.json').read_bytes())
+        archive = f"{meta['name']}-{meta['version']}.tgz"
+        files = (folder / 'files.txt').read_text().splitlines()
+        self.assertEqual(files, sorted(set(files)))
+        self.assertTrue(all((ROOT / file).is_file() for file in files))
+        parser = cli.parser()
+        for name in READMES:
+            text = (ROOT / name).read_text(encoding='utf-8')
+            installs = re.findall(r'^npm install .+$', text, re.M)
+            self.assertEqual(installs, ['npm install -g --offline --ignore-scripts ./' + archive], name)
+            commands = []
+            for block in text.split('```')[1::2]:
+                for line in block.splitlines()[1:]:
+                    argv = shlex.split(line)
+                    if not argv or argv[0] not in ('foundry', meta['name']):
+                        continue
+                    if argv[1] in ('--help', 'doctor', 'self-test'):
+                        continue
+                    if '>' in argv:
+                        argv = argv[:argv.index('>')]
+                    commands.append(parser.parse_args(argv[1:]).command)
+            self.assertEqual(commands, ['deliver', 'jobs', 'receipt', 'verify'], name)
 
     def test_unsafe_example_is_the_shell_call_shown(self):
         source = (ROOT / 'examples/unsafe-shell-agent/input/graph.py').read_text(encoding='utf-8')

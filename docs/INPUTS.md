@@ -6,7 +6,9 @@
 파이썬 함수를 받습니다.** 모두 원래 코드를 고치지 않고 봉인합니다. LangGraph는 그래프에 검사 노드를 넣고, 나머지는
 입력을 검사한 뒤 에이전트를 부르는 `foundry_entry.py` 하나를 더합니다.
 
-에이전트 저장소 폴더를 그대로 넣어도 됩니다. `README*`·`*.md`·`LICENSE`·`docs/`·`.github/`·`.git`·캐시·
+입력 폴더와 ZIP에서 LICENSE, COPYRIGHT, COPYING, NOTICE 등 지원하는 UTF-8 고지는 실행 코드와 분리해 읽고 원문을 original과 source 양쪽에 보존합니다. 아래 문서 제외 규칙보다 고지 보존을 우선합니다. `project.license-files`는 경로 마지막 요소의 단일 단계 패턴을 지원합니다. 선언한 고지가 없거나 일부가 빠지거나 형식이 맞지 않으면 거부합니다.
+
+에이전트 저장소 폴더를 그대로 넣어도 됩니다. `README*`·`*.md`·`docs/`·`.github/`·`.git`·캐시·
 가상환경·잠금 파일·`requirements*.txt`·`Dockerfile`·`.env.example`은 읽지 않고 패키지에서 빼며, 승인 화면에 목록으로
 보여 줍니다. 테스트·평가 코드(`tests/`·`test/`·`eval/`·`evals/`·`evaluation/` 폴더, `test_*.py`·`*_test.py`·`conftest.py`)와 패키지 안의
 `deployment/`·`deploy/` 폴더는 어느 깊이에 있든 뺍니다. 에이전트 코드가 뺀 모듈을 import하면(상대 import·`importlib.import_module`·`__import__` 포함) 거부합니다. 테스트 파일은 폴더와 함께(`tests/conftest.py`) 가리킬 때만 쓰는 것으로 보고, `"conftest.py"`·`*/conftest.py`처럼 테스트를 건너뛰려고 적은 이름은 쓰임으로 보지 않습니다.

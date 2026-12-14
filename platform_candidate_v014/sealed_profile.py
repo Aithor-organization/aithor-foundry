@@ -72,7 +72,7 @@ SDK_NAMES = frozenset(('langgraph', 'langchain', 'langchain_core', 'langsmith', 
 
 
 def dist(pin):
-    return re.split(r'[=<>!~\[ ]', pin, 1)[0].lower().replace('-', '_').replace('.', '_')
+    return re.split(r'[=<>!~\[ ]', pin, maxsplit=1)[0].lower().replace('-', '_').replace('.', '_')
 
 
 def guard_names():
@@ -109,7 +109,7 @@ def messages_guard(limit, invisible=False):
     """The guard for a graph whose State holds a message list: every human message's content must be text within limit."""
     if type(limit) is not int or not 1 <= limit <= 10000: raise Blocked('INPUT_LIMIT_INVALID')
     condition = f'type(text) is not str or len(text) > {limit}'
-    if invisible: condition = '(' + condition + '\n' + input_rules.clause('text', 12) + ')'
+    if invisible: condition = '(' + condition + '\n' + input_rules.clause('text', 12, invisible) + ')'
     return f'''def foundry_input_guard(state):
     messages = state.get("messages")
     if type(messages) is not list or not messages:

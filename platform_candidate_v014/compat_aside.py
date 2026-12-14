@@ -4,6 +4,7 @@ listed; a picture or PDF the agent's code names is kept instead, and a reference
 """
 import re
 from foundry.safety import MAX_FILE
+from .legal_notices import is_notice
 from .dependencies import Blocked
 
 # Files a Python agent does not run and that agent repositories carry anyway (a web front end, infrastructure, scripts,
@@ -41,8 +42,12 @@ FOLDER_KINDS = (({'frontend', 'web', 'ui', 'client', 'static', 'extension'}, 'we
                 ({'tests', 'test', 'eval', 'evals', 'evaluation', 'evaluations'}, 'tests or evaluation'))
 
 
+DOC_DIRS = {'doc', 'docs'}
+
+
 def folder_note(name, project=False):
     """Why a whole folder is left out, in a few words: its kind, or a separate project."""
+    if name in DOC_DIRS: return 'directory, not read'
     if project: return 'separate project with its own pyproject.toml, not read'
     kind = next((k for names, k in FOLDER_KINDS if name.lower() in names), 'not part of the agent')
     return kind + ' folder, not read'
@@ -54,8 +59,9 @@ ASIDE_NOTE = {False: 'not part of a Python agent, %d bytes, not read'}
 def aside(rel, is_dir, has_python=None):
     """Left out because a Python agent does not use it (ASIDE_FILES / ASIDE_DIRS); has_python() is only asked for a folder."""
     parts = rel.split('/')
-    if is_dir: return (len(parts) == 1 and (parts[0].lower() in DEPLOY_DIRS or parts[0].lower() in ASIDE_DIRS and not has_python() or has_python('project'))
+    if is_dir: return (len(parts) == 1 and (parts[0] in DOC_DIRS or parts[0].lower() in DEPLOY_DIRS or parts[0].lower() in ASIDE_DIRS and not has_python() or has_python('project'))
                        or len(parts) > 1 and parts[-1].lower() in NESTED_DEPLOY_DIRS or parts[-1] in TEST_DIRS)
+    if is_notice(rel): return False
     return bool(ASIDE_FILES.match(parts[-1]) or PICKLE.match(parts[-1]) or TEST_FILES.match(parts[-1])) and not ENV_EXAMPLE.match(parts[-1])
 
 
@@ -76,7 +82,7 @@ def aside_used(blobs, names, inside=None):
     names = set(names) | {f for files in (inside or {}).values() for f in files}
     code = [(path, strings(raw)) for path, raw in sorted(blobs.items()) if path.endswith('.py')]  # string literals, not comments
     data = [(path, raw.decode('utf-8', 'replace')) for path, raw in sorted(blobs.items())
-            if re.search(r'\.(ya?ml|json|toml|txt|cfg|ini|jinja2?|j2|prompt|tmpl)$', path, re.I)]
+            if not is_notice(path) and re.search(r'\.(ya?ml|json|toml|txt|cfg|ini|jinja2?|j2|prompt|tmpl)$', path, re.I)]
     for name in sorted(names):
         base = name.rstrip('/').rsplit('/', 1)[-1]
         if not NAME_CHECKED.match(base) and not PICTURE.match(base) and not base.endswith('.py'): continue  # README.py is still code
@@ -124,8 +130,12 @@ def resolve(read, names, inside, size_of):
     """(blobs, keep, noted) once nothing more is kept: a kept settings file may name a further file (config.json naming
     logo.png), so the files read are searched again until the kept set stops growing. read(keep) inventories the input."""
     blobs, keep = read(set()), set()
+    asset_dirs = {d: files for d, files in inside.items() if d.rstrip('/') not in DOC_DIRS}
     for _ in range(20):
-        found, noted = aside_used(blobs, names, inside)
+        found, noted = aside_used(blobs, {n for n in names if n.rstrip('/') not in DOC_DIRS}, asset_dirs)
+        for folder, files in inside.items():
+            if folder.rstrip('/') in DOC_DIRS or found.intersection(files):
+                found.update(name for name in files if is_notice(name))
         found |= keep
         if found == keep: return blobs, keep, noted
         kept_sizes(found, size_of)

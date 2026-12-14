@@ -5,12 +5,13 @@ import difflib
 import io
 import tokenize
 import tomllib
-from . import tool_profile, openai_tool_profile, crewai_flow_profile, raw_profile, input_rules, sealed_profile, compat, sdk_entry_profile
+from . import output_rules, legal_notices, tool_profile, openai_tool_profile, crewai_flow_profile, raw_profile, input_rules, sealed_profile, compat, sdk_entry_profile
 
 TOOL_PROFILES=tool_profile.PROFILES | {openai_tool_profile.PROFILE}
 SOURCE_PROFILES=TOOL_PROFILES | {crewai_flow_profile.PROFILE, raw_profile.PROFILE, sealed_profile.PROFILE, sdk_entry_profile.PROFILE}
 
 def source_backend(blobs):
+    blobs = compat.view(blobs)[0]
     if entry_claimed(blobs): return sdk_entry_profile
     if "agent.py" in blobs: return raw_profile
     if sealed(blobs): return sealed_profile
@@ -200,7 +201,7 @@ def exact(blobs):
 def guard(limit, invisible=False):
     if type(limit) is not int or not 1 <= limit <= 10000: fail('INPUT_LIMIT_INVALID')
     condition = f'type(state.get("input")) is not str or len(state["input"]) > {limit}'
-    if invisible: condition = '(' + condition + '\n' + input_rules.clause('state["input"]', 12) + ')'
+    if invisible: condition = '(' + condition + '\n' + input_rules.clause('state["input"]', 12, invisible) + ')'
     return f'''def foundry_input_guard(state):
     if {condition}:
         raise ValueError("Foundry input contract rejected")
@@ -209,13 +210,15 @@ def guard(limit, invisible=False):
 '''
 
 @guided
-def viewed_propose(blobs, limit, invisible=False, entry=None):
+def viewed_propose(blobs, limit, invisible=False, entry=None, output_limit=None, max_turns=None, agent_policy=None):
     utf8_source(blobs)
     why = entry_claimed(blobs)
     if why:
         guard(limit, invisible); admission = entry_detect(blobs, why, entry)
-        _, candidate, diff = sdk_entry_profile.propose(blobs, limit, invisible=invisible, entry=entry)
+        _, candidate, diff = sdk_entry_profile.propose(blobs, limit, invisible=invisible, entry=entry, output_limit=output_limit, max_turns=max_turns, agent_policy=agent_policy)
         return admission, candidate, diff
+    if agent_policy is not None: fail('AGENT_POLICY_UNSUPPORTED_PROFILE')
+    if max_turns is not None: fail('MAX_TURNS_UNSUPPORTED_PROFILE')
     no_entry(entry)
     if "agent.py" in blobs: return raw_profile.propose(blobs, limit, invisible=invisible)
     if "flow.py" in blobs: return crewai_flow_profile.propose(blobs, limit, invisible=invisible)
@@ -247,10 +250,10 @@ def viewed_propose(blobs, limit, invisible=False, entry=None):
     candidate = dict(blobs); candidate['graph.py'] = source.encode('utf-8')
     return admission, candidate, ''.join(difflib.unified_diff(blobs['graph.py'].decode().splitlines(True), source.splitlines(True), fromfile='original/graph.py', tofile='candidate/graph.py'))
 
-def viewed_recheck(before, after, limit, invisible=False, entry=None):
+def viewed_recheck(before, after, limit, invisible=False, entry=None, output_limit=None, max_turns=None, agent_policy=None):
     utf8_source(before); utf8_source(after)
     why = entry_claimed(before)
-    if why: entry_detect(before, why, entry); return sdk_entry_profile.recheck(before, after, limit, invisible=invisible, entry=entry)
+    if why: entry_detect(before, why, entry); return sdk_entry_profile.recheck(before, after, limit, invisible=invisible, entry=entry, output_limit=output_limit, max_turns=max_turns, agent_policy=agent_policy)
     no_entry(entry)
     if "agent.py" in before: return raw_profile.recheck(before, after, limit, invisible=invisible)
     if "flow.py" in before: return crewai_flow_profile.recheck(before, after, limit, invisible=invisible)
@@ -292,17 +295,34 @@ def detect(blobs, entry=None):
     return noted(viewed_detect(seen, entry), notes)
 
 
-def propose(blobs, limit, invisible=False, entry=None):
+def propose(blobs, limit, invisible=False, entry=None, output_limit=None, max_turns=None, agent_policy=None):
     seen, notes, added = compat.view(blobs)
-    admission, candidate, diff = viewed_propose(seen, limit, invisible=invisible, entry=entry)
+    admission, candidate, diff = viewed_propose(seen, limit, invisible=invisible, entry=entry, output_limit=output_limit, max_turns=max_turns, agent_policy=agent_policy)
+    if output_limit is not None and admission['profile'] != sdk_entry_profile.PROFILE:
+        candidate, diff = output_rules.apply(admission, seen, candidate, output_limit)
+    notice_names = sorted(name for name in blobs if legal_notices.is_notice(name))
+    if notice_names:
+        notes = [*notes, 'Redistribution notices preserved byte for byte: ' + ', '.join(notice_names)]
     return noted(admission, notes), compat.restore(candidate, blobs, seen, added), diff
 
 
 @bounded
-def recheck(before, after, limit, invisible=False, entry=None):
+def recheck(before, after, limit, invisible=False, entry=None, output_limit=None, max_turns=None, agent_policy=None):
     seen, notes, added = compat.view(before)
+    _, original_notices = legal_notices.split(before)
+    after, candidate_notices = legal_notices.split(after)
+    if candidate_notices != original_notices:
+        fail('REDISTRIBUTION_NOTICE_CHANGED')
     for name in ('pyproject.toml', 'langgraph.json'):  # Foundry never changes these: the candidate holds the original bytes
         if name in before and after.get(name) != before[name]: fail('CANDIDATE_BYTES_CHANGED')
     if any(name in after for name in added): fail('CANDIDATE_BYTES_CHANGED')
     shown = dict(after, **{name: seen[name] for name in seen if name in added or (name in before and seen[name] != before[name])})
-    return viewed_recheck(seen, shown, limit, invisible=invisible, entry=entry)
+    if agent_policy is not None and not entry_claimed(seen): fail('AGENT_POLICY_UNSUPPORTED_PROFILE')
+    if max_turns is not None and not entry_claimed(seen): fail('MAX_TURNS_UNSUPPORTED_PROFILE')
+    if output_limit is None or entry_claimed(seen):
+        return viewed_recheck(seen, shown, limit, invisible=invisible, entry=entry, output_limit=output_limit, max_turns=max_turns, agent_policy=agent_policy)
+    admission, base, _ = viewed_propose(seen, limit, invisible=invisible, entry=entry)
+    guarded, _ = output_rules.apply(admission, seen, base, output_limit)
+    if shown != guarded: fail('CANDIDATE_BYTES_CHANGED')
+    checked = viewed_recheck(seen, base, limit, invisible=invisible, entry=entry)
+    return dict(checked, output_guard=output_rules.describe(output_limit))

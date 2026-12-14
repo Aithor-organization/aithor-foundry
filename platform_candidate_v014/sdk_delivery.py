@@ -46,7 +46,7 @@ import subprocess
 import time
 import zipfile
 from pathlib import Path
-from . import consumer, profile, sdk_targets
+from . import consumer, profile, sdk_targets, output_rules
 from .dependencies import Blocked, canonical, digest, json_bytes, read_file, tree_digest
 
 __all__ = ['check', 'environment', 'lock_entries', 'request_for', 'run_child', 'judge', 'findings_from', 'receipt_contradiction', 'main', 'StartedFailure']
@@ -260,11 +260,17 @@ def shape_error(out):
     text = lambda v: type(v) is str
     def result(r, completed_fields):
         if type(r) is not dict or not text(r.get('id')) or type(r.get('completed')) is not bool: return False
+        if 'elapsed_ns' in r and (type(r['elapsed_ns']) is not int or not 0 <= r['elapsed_ns'] < 2**63): return False
         if not r['completed']: return text(r.get('error_type')) and text(r.get('error'))
         return type(r.get('output')) is dict and all(type(r.get(k)) is list and all(text(x) for x in r[k]) for k in completed_fields)
     for key, kind in (('runtime', dict), ('phases', dict), ('denied_events', list), ('models', list), ('tools', list), ('artifacts', dict)):
         if type(out.get(key)) is not kind: return key
     if not all(type(e) is dict and all(text(e.get(k)) for k in ('phase', 'event', 'caller')) for e in out['denied_events']): return 'denied_events'
+    for field in ('denied_events', 'scratch_writes'):
+        if type(out.get(field, [])) is not list: return field
+        for event in out.get(field, []):
+            if type(event) is not dict or ('side' in event and (event['side'] not in ('original', 'candidate') or event.get('phase') != 'graph')):
+                return field
     if out.get('framework', 'langgraph') != 'langgraph':
         if out['framework'] not in SOURCE_STRUCTURES: return 'framework'
         if type(out.get('scratch_writes')) is not list or not all(type(e) is dict and all(text(e.get(k)) for k in ('phase', 'event', 'caller', 'by', 'path')) and type(e.get('count')) is int and e['count'] >= 1 for e in out['scratch_writes']): return 'scratch_writes'
@@ -382,7 +388,16 @@ def source_findings(out, executed, expected, framework):
             if not case['completed'] or (expected is not None and case['output'] != expected.get(case['id'])): findings.append(side + ': SDK_ORACLE_MISMATCH ' + case['id'])
         if expected is not None and [c['id'] for c in seen['cases']] != list(expected): findings.append(side + ': SDK_CASES_INCOMPLETE')
     probes = {p['id']: p for p in out['artifacts'].get('candidate', {}).get('probes', [])}
-    if not probes.get('at-limit', {}).get('completed'): findings.append('candidate: SDK_GUARD_REJECTS_ADMITTED_INPUT')
+    at_limit = probes.get('at-limit', {})
+    original_probe = next((p for p in out['artifacts']['original'].get('probes', []) if p['id'] == 'at-limit'), {})
+    cap = output_rules.selected(out)
+    answer = original_probe.get('output', {}).get('answer') if original_probe.get('completed') else None
+    if cap is not None and type(answer) is str and len(answer) > cap:
+        if not (at_limit.get('completed') is False and at_limit.get('error_type') == 'ValueError'
+                and at_limit.get('error') == output_rules.ERROR):
+            findings.append('candidate: SDK_OUTPUT_GUARD_NOT_ENFORCED')
+    elif not at_limit.get('completed'):
+        findings.append('candidate: SDK_GUARD_REJECTS_ADMITTED_INPUT')
     for name in ('over-limit', 'non-string', 'null'):
         probe = probes.get(name, {}); guarded = probe.get('completed') is False and probe.get('error_type') == 'ValueError' and GUARD_ERROR in probe.get('error', '')
         if not (guarded or (name != 'over-limit' and pre_guard_rejected(framework, probe))): findings.append('candidate: SDK_GUARD_NOT_ENFORCED ' + name)
@@ -451,6 +466,34 @@ def probe_summary(artifacts):
     return {side: {p['id']: ({'completed': True} if p['completed'] else {k: p[k] for k in ('completed', 'error_type', 'error')}) for p in artifacts[side].get('probes', [])} for side in ('original', 'candidate')}
 
 
+def comparison(out, findings):
+    """Only completed, aligned observations are comparable. Timings exclude graph.stream."""
+    sides = ('original', 'candidate')
+    records = out['artifacts']
+    left, right = (records[side].get('cases', []) for side in sides)
+    ids = [c['id'] for c in left]
+    aligned = bool(ids) and len(set(ids)) == len(ids) and ids == [c['id'] for c in right]
+    aligned = aligned and not any(finding == side + ': SDK_CASES_INCOMPLETE' for side in sides for finding in findings)
+    pairs = []
+    if aligned:
+        for a, b in zip(left, right):
+            complete = a['completed'] and b['completed']
+            same = complete and canonical(a['output']) == canonical(b['output'])
+            pairs.append({'id': a['id'], 'output': 'INCOMPLETE' if not complete else 'MATCH' if same else 'DIFFERENT'})
+    timed = aligned and all(c['completed'] and 'elapsed_ns' in c for c in left + right)
+    totals = {side: sum(c['elapsed_ns'] for c in records[side]['cases']) for side in sides} if timed else None
+    effects = {}
+    for side in (*sides, 'unassigned'):
+        effects[side] = {
+            'denied': sum(e.get('side', 'unassigned') == side for e in out['denied_events']),
+            'scratch_writes': sum(e['count'] for e in out.get('scratch_writes', []) if e.get('side', 'unassigned') == side),
+        }
+    probes = {side: {p['id']: p['completed'] for p in records[side].get('probes', [])} for side in sides}
+    return {'schema': 'foundry-sdk-comparison/1', 'aligned': aligned, 'pairs': pairs,
+            'matched': sum(pair['output'] == 'MATCH' for pair in pairs), 'invocation_total_ns': totals,
+            'probe_completed': probes, 'audit_events': effects, 'model_cost_tokens': 'NOT_MEASURED'}
+
+
 def receipt_contradiction(receipt):
     """Why a completed-run receipt contradicts its own records, or None. The findings that follow from the records it
     carries (denied attempts, load failures, incomplete runs, graph structure, node order, guard probes) are derived again
@@ -461,6 +504,9 @@ def receipt_contradiction(receipt):
            'models': receipt.get('models'), 'tools': receipt.get('tools'), 'artifacts': receipt.get('observations')}
     target = receipt.get('sdk_target', 'langgraph')  # receipts written before other targets existed are LangGraph receipts
     if target not in sdk_targets.TARGETS: return 'records malformed: sdk_target'
+    if 'output_guard' in receipt:
+        if sdk_targets.get(target)['profile'] not in profile.TOOL_PROFILES: return 'output guard unsupported'
+        out['output_guard'] = receipt['output_guard']
     if target != 'langgraph': out.update(framework=target, scratch_writes=receipt.get('scratch_writes'))
     where = shape_error(out)
     if where: return 'records malformed: ' + where
@@ -486,8 +532,23 @@ def receipt_contradiction(receipt):
         if code == 'SDK_ORACLE_MISMATCH' and completed[side, case] > 0: completed[side, case] -= 1
         elif code == 'SDK_CASES_INCOMPLETE' and not case and side in loaded: loaded.discard(side)
         else: return 'reported without a record: ' + finding
+    if 'workspace_observation' in receipt:
+        observation = receipt['workspace_observation']
+        fields = {'files', 'directories', 'bytes'}
+        if (type(observation) is not dict or set(observation) != fields
+                or any(type(v) is not int or v < 0 for v in observation.values())
+                or (observation['files'] == 0 and observation['bytes'] != 0)
+                or observation['files'] + observation['directories'] > 4096
+                or (not sdk_targets.get(target)['scratch_writes'] and observation['files'])):
+            return 'invalid child workspace observation'
     if receipt['status'] != status_of(receipt['findings']): return 'status does not follow the findings'
     if receipt['qualifications'] != qualifications(out): return 'qualifications do not follow the denied events'
+    timed = any('elapsed_ns' in c for record in out['artifacts'].values() for c in record.get('cases', []))
+    compared = comparison(out, receipt['findings'])
+    if not receipt['findings'] and (not compared['aligned'] or compared['matched'] != len(compared['pairs'])):
+        return 'pass requires matching outputs for aligned cases'
+    if ('comparison' in receipt or timed) and canonical(receipt.get('comparison')) != canonical(compared):
+        return 'comparison does not follow the observations'
     if receipt.get('probe_summary') != probe_summary(out['artifacts']): return 'probe summary does not follow the observations'
     if type(receipt.get('child')) is not dict or type(receipt['child'].get('exit_code')) is not int or receipt['child']['exit_code'] != 0: return 'child exit code is not 0'
     startup = receipt.get('environment', {}).get('startup')
@@ -540,6 +601,30 @@ INVOCATION = {'langgraph': 'CompiledStateGraph.invoke/stream', 'openai-agents': 
               'crewai': 'the admitted run(), which builds the Flow and calls kickoff()'}
 
 
+def observe_workspace(root, allow_scratch):
+    """After child exit, count residual paths from the parent without reading their contents."""
+    import stat
+    totals = {'files': 0, 'directories': 0, 'bytes': 0}
+    pending = [root]
+    while pending:
+        directory = pending.pop()
+        need(stat.S_ISDIR(directory.lstat().st_mode), 'SDK_WORKSPACE_CHANGED')
+        with os.scandir(directory) as entries:
+            for item in entries:
+                # Count even empty host-created directories (e.g. Rosetta's cache).
+                info = item.stat(follow_symlinks=False)
+                if stat.S_ISDIR(info.st_mode):
+                    pending.append(Path(item.path))
+                    totals['directories'] += 1
+                else:
+                    need(allow_scratch, 'SDK_UNEXPECTED_RESIDUE')
+                    need(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'SDK_WORKSPACE_SPECIAL_FILE')
+                    totals['files'] += 1
+                    totals['bytes'] += info.st_size
+                need(totals['files'] + totals['directories'] <= 4096, 'SDK_WORKSPACE_BUDGET')
+    return totals
+
+
 def check(package, pins, venv, wheelhouse, output, lock_path=None, timeout=TIMEOUT):
     output = separate(output, (package, venv, wheelhouse) + ((lock_path,) if lock_path is not None else ()))
     admitted = consumer.consume(package, pins)
@@ -582,12 +667,22 @@ def check(package, pins, venv, wheelhouse, output, lock_path=None, timeout=TIMEO
     except Blocked:  # the interpreter did not start: remove only what was made for it
         started.unlink(); work.rmdir(); output.rmdir(); raise
     try:
+        try:
+            observation = observe_workspace(work, spec['scratch_writes'])
+        except OSError as exc:
+            raise Blocked('SDK_WORKSPACE_UNREADABLE') from exc
+        out.pop('output_guard', None)
+        if admitted.get('output_guard'):
+            out['output_guard'] = admitted['output_guard']
         status, findings = judge(original, candidate, limit, out, target)
         need(consumer.snapshot(Path(package)) == blobs, 'PACKAGE_CHANGED_DURING_SDK_CHECK')
     except Blocked as exc: started_failure(output, base, str(exc), meta)
     receipt = dict(base, status=status, findings=findings, native_sdk_execution='RUN_COMPLETED', package=dict(base['package'], unchanged_after_check=True),
                    child=dict({k: v for k, v in meta.items() if k not in ('stdout', 'stderr')}, stdout_sha256=digest(meta['stdout']), stderr_sha256=digest(meta['stderr'])),
                    sdk_runtime=out['runtime'], observations=out['artifacts'], probe_summary=probe_summary(out['artifacts']), denied_events=out['denied_events'], qualifications=qualifications(out), sdk_phases=out.get('phases'), models=out['models'], tools=out['tools'])
+    receipt['workspace_observation'] = observation
+    if 'output_guard' in out: receipt['output_guard'] = out['output_guard']
+    receipt['comparison'] = comparison(out, findings)
     if target != 'langgraph': receipt['scratch_writes'] = out['scratch_writes']
     write_new(output / 'SDK_DELIVERY_RECEIPT.json', json.dumps(receipt, ensure_ascii=False, indent=1, sort_keys=True).encode('utf-8'))
     return receipt
@@ -605,7 +700,7 @@ def main(argv=None):
         print(json.dumps({'status': 'SDK_RUN_FAILED_AFTER_START', 'code': str(exc), 'native_sdk_execution': 'STARTED_RESULT_NOT_CONFIRMED', 'receipt': exc.evidence.get('receipt')}, sort_keys=True)); return 4
     except Blocked as exc:
         print(json.dumps({'status': 'REJECTED', 'code': str(exc), 'native_sdk_execution': 'NOT_RUN'}, sort_keys=True)); return 2
-    print(json.dumps({'status': receipt['status'], 'findings': receipt['findings'], 'qualifications': receipt['qualifications'], 'native_sdk_execution': 'RUN_COMPLETED', 'receipt': str(Path(args.output).absolute() / 'SDK_DELIVERY_RECEIPT.json')}, sort_keys=True))
+    print(json.dumps({'status': receipt['status'], 'findings': receipt['findings'], 'qualifications': receipt['qualifications'], 'comparison': receipt['comparison'], 'native_sdk_execution': 'RUN_COMPLETED', 'receipt': str(Path(args.output).absolute() / 'SDK_DELIVERY_RECEIPT.json')}, sort_keys=True))
     return 0 if receipt['status'] == 'PASS_INSTALLED_SDK_FIXTURES' else 3
 
 

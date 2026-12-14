@@ -93,7 +93,7 @@ class ApiDocument(unittest.TestCase):
             base = Path(name).resolve(); source = fixtures(base); engine = Engine(base / 'work'); out = base / 'out'
             try:
                 row = engine.prepare(source, 1000); review = row['payload']['checks']['security_review']
-                for key in first_column(section('### `prepare(source, limit=1000, cancel=None, reject_invisible=False, entry=None) -> row`')):
+                for key in first_column(section('### `prepare(source, limit=1000, cancel=None, reject_invisible=False, entry=None, reject_blank=False, output_limit=None, max_turns=None, agent_policy=None) -> row`')):
                     if '[' not in key: self.assertIn(key, dict(row, **row['payload']))
                 self.assertEqual(set(first_column(section('### 보안 심사'))) & set(review), set(review) - {'baseline'})
                 text = section("### `review(job, language='ko', expert=False) -> dict`"); answer = engine.review(row['id']); self.assertEqual(set(first_column(text)), set(answer))

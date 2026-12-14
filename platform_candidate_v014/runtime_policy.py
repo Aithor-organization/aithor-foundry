@@ -73,14 +73,14 @@ def strict(schema):
             and all(strict(child) for child in schema['properties'].values()))
 
 
-def derive(admission, limit, *, original_tree, candidate_tree, producer_revision, plan_sha256, report_sha256, pyproject, input_rules, shield_review):
+def derive(admission, limit, *, original_tree, candidate_tree, producer_revision, plan_sha256, report_sha256, pyproject, input_rules, shield_review, output_guard=None, max_turns=None, agent_policy=None):
     """Every policy field except policy_id and the two timestamps, from reviewed facts only.
 
     `input_rules` is the plan's optional input rule (None when off); `shield_review` is the candidate security review status."""
     selected = admission.get('profile')
     need(selected in ENTRYPOINTS, 'PROFILE_UNSUPPORTED')
     need(type(limit) is int and limit > 0, 'LIMIT_INVALID')
-    need(input_rules is None or input_rules == rules.describe(), 'INPUT_RULES_UNSUPPORTED')
+    rules.selected({'input_rules': input_rules})
     need(shield_review in ('REVIEWED', 'NOT_RUN'), 'SHIELD_REVIEW_INVALID')
     kind = ENTRYPOINTS[selected]; input_schema = schema_of(envelope_of(selected, limit, admission), limit)
     tools = [{'name': TOOL_NAME, 'args_schema': input_schema, 'risk': 'low', 'effects': 'none in the admitted pure grammar',
@@ -106,6 +106,18 @@ def derive(admission, limit, *, original_tree, candidate_tree, producer_revision
         'signature': {'status': SIGNATURE_STATUS, 'key_custody': 'organization signer outside Foundry; Foundry holds no private key'},
         'unverified': list(UNVERIFIED) + ([SHIELD_NOT_RUN] if shield_review == 'NOT_RUN' else []),
     }
+    if agent_policy is not None:
+        from .agent_policy import check
+        policy['entrypoint']['agent_policy'] = check(admission, agent_policy)
+    if max_turns is not None:
+        sdk_entry_profile.validate_turns(admission.get('entry_facts', {}), max_turns)
+        policy['entrypoint']['max_turns'] = max_turns
+    if output_guard is not None:
+        need(selected in profile.TOOL_PROFILES or selected in (raw_profile.PROFILE, sdk_entry_profile.PROFILE), 'OUTPUT_GUARD_PROFILE')
+        profile.output_rules.selected({'output_guard': output_guard})
+        policy['entrypoint']['output_guard'] = output_guard
+        if selected == sdk_entry_profile.PROFILE:
+            policy['entrypoint']['output_schema'] = {'type': 'string', 'maxLength': output_guard['max_chars_per_value']}
     if selected in (sealed_profile.PROFILE, sdk_entry_profile.PROFILE):
         # Sealed nodes may call models, tools, programs and networks; nothing here bounds them, and the policy says so.
         unbounded = 'NOT_BOUNDED: sealed nodes NOT_INSPECTED'
@@ -174,7 +186,7 @@ def verify(files, admission, limit, **facts):
     need(type(policy['unverified']) is list and policy['unverified'], 'UNVERIFIED_EMPTY')
     need(policy['enforcement'] == ENFORCEMENT and type(policy['signature']) is dict and policy['signature'].get('status') == SIGNATURE_STATUS, 'STATUS_INFLATED')
     expected = derive(admission, limit, **facts)
-    need({k: v for k, v in policy.items() if k in expected} == expected, 'NOT_DERIVED_FROM_REVIEW')
+    need(canonical({k: v for k, v in policy.items() if k in expected}) == canonical(expected), 'NOT_DERIVED_FROM_REVIEW')
     request = parsed(files[REQUEST_FILE])
     need(set(request) == REQUEST_KEYS and request == request_for(policy, envelope['sha256']), 'SIGNING_REQUEST_MISMATCH')
     need(all(type(v) is str and HEX.fullmatch(v) for v in (request['policy_sha256'], request['approval_plan_sha256'])), 'SIGNING_REQUEST_MISMATCH')

@@ -63,7 +63,8 @@ class Ledger(Base):
 
     def test_sealed_code_is_part_of_the_revision(self):
         before = engine_module.revision(); real = engine_module.read_file
-        for module in (sealed_profile, sealed_profile.wiring):
+        from . import agent_graph_openai, tool_reach, diagnostics, legal_notices, intake
+        for module in (sealed_profile, sealed_profile.wiring, cli, agent_graph_openai, tool_reach, diagnostics, legal_notices, intake):
             with patch.object(engine_module, 'read_file', lambda p: real(p) + (b'#' if Path(p) == Path(module.__file__) else b'')):
                 self.assertNotEqual(engine_module.revision(), before)
 

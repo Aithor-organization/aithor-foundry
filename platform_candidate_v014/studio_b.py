@@ -147,3 +147,109 @@ def verify_package(blobs):
     if mapping['definition_sha256']!=digest(canonical(definition)) or mapping['nodes'][2]['config']['definition']!=definition or receipt['verification_sha256']!=digest(blobs['evidence/verification.json']) or receipt['producer_revision']!=manifest['producer_revision'] or receipt['source_tree_sha256']!=manifest['source_tree_sha256'] or receipt['candidate_tree_sha256']!=manifest['candidate_tree_sha256'] or receipt['consumer_import']!='NOT_RUN' or mapping['approval_transferred'] is not False:fail('PROVENANCE_OR_MAPPING_CHANGED')
     # Evidence is reference-only: perform fresh conformance, never trust a PASS field.
     return conformance(definition,cases)
+
+
+
+def _normalize_strings(blobs):
+    """Translate only immutable local strings. Recheck the whole normalized function via the pure profile."""
+    import ast
+    from .dependencies import pure
+    from . import raw_profile
+    if (type(blobs) is not dict or set(blobs) != raw_profile.FILES or
+            any(type(v) is not bytes for v in blobs.values()) or
+            sum(map(len, blobs.values())) > 1024 * 1024 or len(blobs['agent.py']) > pure.LIMITS['source_bytes']):
+        fail('DRAFT_SOURCE_INVALID')
+    try:
+        tree = ast.parse(blobs['agent.py'].decode('utf-8'))
+        if sum(1 for _ in ast.walk(tree)) > pure.LIMITS['ast_nodes']:
+            fail('DRAFT_SOURCE_BUDGET')
+        if len(tree.body) != 1 or type(tree.body[0]) is not ast.FunctionDef:
+            fail('DRAFT_FUNCTION_REQUIRED')
+        fn = tree.body[0]
+        aliases = {}
+        used = set()
+
+        def pieces(node):
+            if isinstance(node, ast.Constant) and type(node.value) is str:
+                return [node]
+            if (isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == 'state'
+                    and isinstance(node.slice, ast.Constant) and node.slice.value == 'input'):
+                return [node]
+            if isinstance(node, ast.Name) and node.id in aliases:
+                used.add(node.id)
+                return aliases[node.id]
+            if isinstance(node, ast.FormattedValue) and node.conversion == -1 and node.format_spec is None:
+                return pieces(node.value)
+            if isinstance(node, ast.JoinedStr):
+                children = node.values
+            elif isinstance(node, ast.BinOp) and type(node.op) is ast.Add:
+                children = (node.left, node.right)
+            else:
+                fail('DRAFT_OPERATOR_UNSUPPORTED')
+            flat = []
+            for child in children:
+                flat.extend(pieces(child))
+                if len(flat) > 32:
+                    fail('DRAFT_EXPRESSION_BUDGET')
+            return flat or [ast.Constant('')]
+
+        for stmt in fn.body[:-1]:
+            if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)):
+                fail('DRAFT_ASSIGNMENT_REQUIRED')
+            key = stmt.targets[0].id
+            if key == 'state' or key in aliases:
+                fail('DRAFT_REBIND')
+            aliases[key] = pieces(stmt.value)
+        ret = fn.body[-1]
+        if not (isinstance(ret, ast.Return) and isinstance(ret.value, ast.Dict) and len(ret.value.keys) == 1):
+            fail('DRAFT_SINGLE_ANSWER_REQUIRED')
+        parts = pieces(ret.value.values[0])
+        if used != set(aliases):
+            fail('DRAFT_UNUSED_ASSIGNMENT')
+        while len(parts) > 1:
+            parts = [ast.BinOp(parts[i], ast.Add(), parts[i+1]) if i+1 < len(parts) else parts[i]
+                     for i in range(0, len(parts), 2)]
+        ret.value.values[0] = parts[0]
+        fn.body = [ret]
+        normalized = (ast.unparse(tree) + '\n').encode('utf-8')
+    except (SyntaxError, ValueError, UnicodeError, RecursionError, OverflowError):
+        fail('DRAFT_PARSE_FAILED')
+    return raw_profile.detect(dict(blobs, **{'agent.py': normalized}))
+
+
+def from_raw(blobs):
+    """Draft input only. Keep the normal B review, core checks and approval separate."""
+    from . import raw_profile
+    try:
+        admitted = raw_profile.detect(blobs)
+    except Blocked as exc:
+        if not str(exc).startswith('RAW_PURE_UNSUPPORTED:'):
+            raise
+        admitted = _normalize_strings(blobs)
+    fields = admitted['pure_ir']['fields']
+    if set(fields) != {'answer'}:
+        fail('DRAFT_SINGLE_ANSWER_REQUIRED')
+
+    def convert(expr):
+        op, *args = expr
+        if op == 'input':
+            return {'op': 'path', 'path': 'input.input'}
+        if op == 'literal':
+            return {'op': 'literal', 'value': args[0]}
+        if op == 'concat':
+            return {'op': 'concat', 'args': [convert(a) for a in args]}
+        fail('DRAFT_OPERATOR_UNSUPPORTED')
+
+    definition = validate({'version': 1, 'inputs': [{'name': 'input', 'type': 'string', 'required': True}],
+                           'steps': [{'id': 'transform', 'kind': 'compute', 'title': 'transform', 'dependsOn': [],
+                                      'config': {'expression': convert(fields['answer'])}}], 'outputStep': 'transform'})
+    fixtures = json_bytes(blobs['fixtures.json'])
+    for case in fixtures:
+        if run(definition, case['input']) != {'value': case['expected']['answer']}:
+            fail('DRAFT_EXAMPLE_MISMATCH')
+    draft = {'definition.json': canonical(definition), 'agent.json': canonical({'profile': PROFILE, 'version': '1.0.0'}),
+             'fixtures.json': canonical(required_cases(definition))}
+    detect(draft)
+    return draft, {'status': 'DRAFT_REVIEW_REQUIRED', 'source_tree': tree_digest(blobs), 'draft_tree': tree_digest(draft),
+                   'examples_checked': len(fixtures), 'mapping': 'answer -> value', 'limits': 'native B string and JSON limits',
+                   'approval_transferred': False, 'source_executed': False}

@@ -90,6 +90,22 @@ ACCEPTABLE.update({
 FAIL_CATEGORIES = ('UNSAFE_CODE_GENERATION', 'DATA_LEAKAGE')  # Shield fails these from MEDIUM, every other category from HIGH
 
 
+def loop_metrics(fixtures, review):
+    """Two binary proxies for the local fixture analysis, never a live quality or safety score."""
+    if (not isinstance(fixtures, dict) or fixtures.get('status') != 'FIXTURE_EQUIVALENT'
+            or fixtures.get('fixture_execution_performed') is not True
+            or review.get('status') != 'REVIEWED' or review.get('baseline') != 'COMPARED'):
+        return None
+    cases = fixtures.get('cases')
+    if not isinstance(cases, list) or not cases or not all(isinstance(c, dict) for c in cases):
+        return None
+    matched = all(c.get(k) is True for c in cases for k in
+                  ('preserved_on_fixture', 'baseline_matches_oracle', 'candidate_matches_oracle'))
+    resolved = all(review['counts'].get(k) == 0 for k in
+                   ('BLOCKING', 'NEEDS_APPROVAL', 'DELEGATED_TO_STUDIO', 'OPEN'))
+    return {'quality': int(matched), 'safety': int(resolved)}
+
+
 def need(condition, code):
     if not condition: raise Blocked('SECURITY_REVIEW_' + code)
 

@@ -3,6 +3,7 @@ import argparse,hashlib,json,shutil,subprocess,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'packaging'))
 from release_guard import check_release_members
+import supply_chain
 
 # foundry/review: platform_candidate_v014.crewai_flow_profile imports foundry.review.crewai_adapter.
 FOLDERS=('foundry','foundry/review','platform_candidate_v014','pure_profile_candidate_v012','projection_adapter_candidate_v013')
@@ -89,7 +90,16 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('--source',required=True);parser.add_argument('--output',required=True)
     parser.add_argument('--codesign-identity',help='macOS only: Developer ID Application identity passed to PyInstaller; omitted = ad-hoc signature')
     parser.add_argument('--notary-profile',help='macOS only: notarytool keychain profile; submits, staples and Gatekeeper-checks the signed .app')
+    parser.add_argument('--authenticode-sha1',help='Windows only: SHA-1 thumbprint of a code-signing certificate in the Windows store; omitted = unsigned')
+    parser.add_argument('--timestamp-url',help='RFC 3161 timestamp server for --authenticode-sha1')
+    parser.add_argument('--signtool',help='path to signtool.exe; default: PATH, then the newest Windows SDK copy')
     args=parser.parse_args()
+    if args.codesign_identity and sys.platform!='darwin':parser.error('--codesign-identity is macOS only')
+    if args.notary_profile and not args.codesign_identity:parser.error('--notary-profile requires --codesign-identity (Apple rejects ad-hoc signatures)')
+    signing_error=supply_chain.check_signing_args(args.authenticode_sha1,args.timestamp_url)
+    if signing_error:parser.error(signing_error)
+    if args.signtool and not args.authenticode_sha1:parser.error('--signtool requires --authenticode-sha1')
+    signtool=supply_chain.find_signtool(args.signtool) if args.authenticode_sha1 else None  # before the build, so a missing tool fails fast
     if args.codesign_identity and sys.platform!='darwin':parser.error('--codesign-identity is macOS only')
     if args.notary_profile and not args.codesign_identity:parser.error('--notary-profile requires --codesign-identity (Apple rejects ad-hoc signatures)')
     source=Path(args.source).absolute();out=Path(args.output).absolute();out.mkdir(exist_ok=False);stage=out/'resources';stage.mkdir()
@@ -203,8 +213,16 @@ if __name__=='__main__':
     command+=[str(entry)];result=subprocess.run(command,capture_output=True);(out/'build.log').write_bytes(result.stdout+result.stderr)
     if result.returncode:raise RuntimeError('candidate build failed')
     import PyInstaller
-    executable=built_executable(out);receipt={'schema':'foundry-independent-program-build/1','exe_sha256':hashlib.sha256(executable.read_bytes()).hexdigest(),'source_hashes':hashes,'builder':'PyInstaller %s CPython %s %s'%(PyInstaller.__version__,sys.version.split()[0],sys.platform),
+    executable=built_executable(out)
+    signed=supply_chain.authenticode(executable,args.authenticode_sha1,args.timestamp_url,signtool,run_tool) if args.authenticode_sha1 else {}  # signing changes the bytes, so it precedes every hash
+    receipt={'schema':'foundry-independent-program-build/1','exe_sha256':hashlib.sha256(executable.read_bytes()).hexdigest(),'source_hashes':hashes,'builder':'PyInstaller %s CPython %s %s'%(PyInstaller.__version__,sys.version.split()[0],sys.platform),
              'codesign':(args.codesign_identity or 'ad-hoc') if sys.platform=='darwin' else 'not applied','notarized':False,'existing_exe_replaced':False,'external_cores_bundled':['AgentShield static compiler'],'SDK_bundled':False,'clean_host':'NOT_RUN','os_sandbox':'NOT_RUN'}
     if args.notary_profile:receipt.update(notarize(out,args.notary_profile))
+    receipt.update(signed)
+    import datetime
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    document = supply_chain.sbom(executable, hashes, PyInstaller.__version__, supply_chain.runtime_versions(),
+                                 supply_chain.build_environment(), stamp)
+    receipt.update(supply_chain.write_sbom(out, document))
     (out/'BUILD_RECEIPT.json').write_text(json.dumps(receipt,indent=2),encoding='utf-8');print(json.dumps({'status':'BUILT','executable':str(executable),'sha256':receipt['exe_sha256']}))
 if __name__=='__main__':main()

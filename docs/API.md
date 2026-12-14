@@ -4,7 +4,7 @@ Foundry 앱에는 HTTP API가 없습니다. 데스크톱 앱, 명령줄, 다른 
 `platform_candidate_v014.engine.Engine`을 호출합니다. 이 문서는 그 객체와 명령줄, 그리고 내보낸 A 패키지의
 형식을 설명합니다. 화면을 새로 만들거나 바꾼다면 「화면이 반드시 지킬 것」부터 보세요.
 
-Python 3.12 이상이 필요합니다. 표준 라이브러리만 씁니다. `pip` 패키지가 아니므로 **저장소 루트에서** 실행하거나
+Python 3.12 이상이 필요합니다. 표준 라이브러리만 씁니다. `pip install -e .`로 편집 설치하거나 **저장소 루트에서** 실행하거나
 저장소 루트를 `PYTHONPATH`에 넣어야 `platform_candidate_v014`를 import할 수 있습니다.
 
 ## 한 번에 보기
@@ -103,8 +103,11 @@ python -m unittest platform_candidate_v014.tests_frontend_contract
 
 | 코드 | 뜻 |
 |---|---|
+| `LEDGER_INTEGRITY_BROKEN` | 승인·거절·복구·내보내기·SDK 이력의 해시 또는 마지막 행 불일치 |
+| `HUMAN_PRESENCE_`, `HUMAN_PRESENCE_INVALID` | 운영체제 사용자 확인 거부·미지원 또는 잘못된 응답 |
 | `INPUT_NOT_FOUND`, `INPUT_UNREADABLE` | 입력 폴더·ZIP이 없거나 읽을 수 없음 |
 | `INPUT_LIMIT_INVALID`, `INPUT_RULES_OPTION_INVALID` | `limit`이 1–10000의 정수가 아님, `reject_invisible`이 참·거짓이 아님 |
+| `EXPORT_INVENTORY_BUDGET_EXCEEDED` | 양쪽 트리와 증거를 합친 파일 수나 크기가 수신 한도 초과 |
 | `SDK_ENTRY_OPTION_INVALID` | `entry`가 문자열이 아님 |
 | `FIXTURE_EXCEEDS_LIMIT`, `FIXTURE_REJECTED_BY_INPUT_RULES`, `INPUT_RULES_UNSUPPORTED_FOR_PROFILE` | 예제 입력이 글자 수나 문자 규칙에 어긋남, 이 형식은 문자 규칙을 지원하지 않음 |
 | `WORK_ROOT_OVERLAP`, `ORIGINAL_SOURCE_OVERLAP` | 경로가 작업공간이나 어떤 작업의 원본과 겹침 |
@@ -160,13 +163,17 @@ python -m unittest platform_candidate_v014.tests_frontend_contract
 다 쓰면 `close()`를 부릅니다.
 한 `Engine` 객체는 한 번에 한 스레드에서만 부르세요. 데스크톱 앱은 긴 호출을 다른 스레드에서 돌리는 동안 화면 쪽에서 엔진을 부르지 않습니다.
 
-### `prepare(source, limit=1000, cancel=None, reject_invisible=False, entry=None) -> row`
+### `prepare(source, limit=1000, cancel=None, reject_invisible=False, entry=None, reject_blank=False, output_limit=None, max_turns=None, agent_policy=None) -> row`
 
 에이전트 폴더를 읽어 받는 입력 형식(README 「받는 입력」) 중 하나에 맞는지 검사하고, 안전장치 변경 계획을 만듭니다.
 에이전트 코드를 import하거나 실행하지 않습니다. 원본 폴더에는 쓰지 않습니다. 원본 폴더가 작업공간과 겹치면
 `WORK_ROOT_OVERLAP`입니다.
 
 - `limit`: 안전장치가 받을 최대 입력 글자 수(1–10000)
+- `agent_policy`는 아래의 OpenAI 도구 정책 객체입니다. 기본값 None이면 기존 진입점을 그대로 생성합니다.
+- `max_turns`는 OpenAI Agents 객체의 Runner 호출에만 적용하는 선택 항목입니다. 정수 1~10을 지정합니다. 기본값 None이면 인수를 추가하지 않습니다.
+- `output_limit`은 반환 필드별 최대 글자 수입니다. 기본값 None은 출력 검사를 추가하지 않습니다.
+- `reject_blank`는 빈 문자열과 공백만 있는 문자열을 거부한다. 통과하는 값은 변경하지 않는다. 기존 예제와 충돌하면 계획을 거부한다.
 - `reject_invisible`: 보이지 않는 문자와 제어 문자도 거부할지
 - `entry`: SDK 에이전트 폴더에서 Foundry가 시작점을 하나로 정하지 못할 때 `모듈:이름`(예: `my_agent.agent:root_agent`). 계획에 들어가 승인 대상이 됩니다
 - `cancel`: 호출 중 확인하는 `threading.Event`. 설정되면 `Cancelled`(`Blocked`의 하위 클래스)
@@ -219,7 +226,7 @@ python -m unittest platform_candidate_v014.tests_frontend_contract
 
 같은 계획을 다시 부르면 쓰기 전까지 같은 토큰을 돌려주므로, 언어를 바꿔 다시 그려도 됩니다.
 
-`sections`의 `kind`는 나오는 순서대로 `recovery_warning`, `sealed`, `security_review`, `limit`, `input_rules`, `diff`, `impact`, `plan`, `package`,
+`sections`의 `kind`는 나오는 순서대로 `recovery_warning`, `sealed`, `security_review`, `diagnostics`, `limit`, `input_rules`, `diff`, `impact`, `plan`, `package`,
 `signature`, `sdk`, `recovery_record`, `export_record`, `b_limits`, `scope`, `expert_plan`이며, 해당할 때만 나옵니다. 화면은 `kind`를 골라 보여 주지
 말고 온 것을 모두 보여 주세요. 글을 한 덩어리로 쓰는 화면은 `review_view.plain(review)`를 쓰면 됩니다.
 
@@ -324,14 +331,95 @@ Linux x86_64와 CPython 3.14용 잠금 파일로만 준비할 수 있습니다. 
 확인하지 않습니다. 네트워크를 쓰기 전에 에이전트가 오류를 내면(예: SDK 버전이 받지 않는 설정) 통과가 아니라
 `AGENT_FAILED_BEFORE_NETWORK`입니다. 임시 키와 네트워크 없는 환경에서 관찰한 결과라, 키를 직접 확인하거나 배포 환경 설정을 읽는 에이전트는 실제 환경에서 다를 수 있으니 보고된 오류를 확인하세요. 절차와 한계는 [SDK 에이전트 문서](../platform_candidate_v014/docs/SDK_ENTRY_STATIC_DELIVERY.md)의 「Container check」에 있습니다.
 
+### 설치 SDK 비교 기록
+
+새 설치 SDK 영수증의 `comparison`은 입력 ID와 순서를 확인한 뒤 각 쌍을 `MATCH`, `DIFFERENT`, `INCOMPLETE`로 분류합니다. 일치 건수는 두 출력의 비교이며 정답 충족 여부는 별도의 `findings`와 실행 상태를 확인하세요. 입력별 `observations`의 `elapsed_ns`는 성공한 단일 호출의 경과 시간입니다. 합계 `invocation_total_ns`는 양쪽을 모두 측정한 경우만 제공합니다. LangGraph에서 순서 확인용 별도 stream 호출은 시간에서 제외됩니다.
+
+`probe_completed`는 경계 입력이 완료됐는지 기록합니다. 실패 사유는 `probe_summary`에 있습니다. `audit_events`는 로딩·예제·순서 확인·경계 시험을 포함한 실행 구간별 차단 시도와 임시 쓰기를 집계합니다. SDK 초기화 등 어느 쪽에도 속하지 않는 기록은 `unassigned`입니다. 같은 프로세스의 감사 훅으로 관찰한 범위이며 외부 효과의 독립 증명은 아닙니다. 모델 비용이나 토큰은 측정하지 않습니다.
+
+영수증을 연결할 때 관측과 요약을 다시 대조합니다. 이전 형식에 없는 측정치는 만들지 않습니다. 화면에서는 파일이 연결 시점과 같을 때만 비교 요약을 표시합니다. 로컬 기록의 일관성 검사에는 발급자 인증 기능이 없습니다.
+
 ## 명령줄
 
 ```bash
-python -m platform_candidate_v014.cli inspect <폴더> --limit N [--json] [--reject-invisible] [--entry 모듈:이름] [--workspace 경로]
-python -m platform_candidate_v014.cli deliver <폴더> --limit N --out <새 폴더> [--reject-invisible] [--entry 모듈:이름] [--workspace 경로]
+python -m platform_candidate_v014.cli inspect <폴더> --limit N [--json] [--reject-invisible] [--reject-blank] [--output-limit N] [--max-turns N] [--agent-policy JSON] [--entry 모듈:이름] [--workspace 경로]
+python -m platform_candidate_v014.cli deliver <폴더> --limit N --out <새 폴더> [--reject-invisible] [--reject-blank] [--output-limit N] [--max-turns N] [--agent-policy JSON] [--entry 모듈:이름] [--workspace 경로]
 python -m platform_candidate_v014.cli export <작업 ID> --out <새 폴더> [--workspace 경로]
+python -m platform_candidate_v014.cli backup --out <새 폴더> [--workspace 경로]
+python -m platform_candidate_v014.cli restore <백업 폴더> --sha256 <백업 시 기록한 해시> --out <새 폴더>
+python -m platform_candidate_v014.cli jobs [--workspace 경로]
+python -m platform_candidate_v014.cli receipt <작업 ID> [--workspace 경로]
+python -m platform_candidate_v014.cli verify <패키지> --pins <별도 고정값.json>
+python -m platform_candidate_v014.cli ledger-check [--workspace 경로]
+python -m platform_candidate_v014.cli studio-draft <폴더> --out 경로 [--workspace 경로]
+python -m platform_candidate_v014.cli compare-usage <작업 ID> <기록.json> [--max-cost-micros N] [--max-tokens N] [--no-cost-increase] [--workspace 경로]
+python -m platform_candidate_v014.cli preflight <작업 ID> [--check-env] [--policy-signature 파일 --policy-key 공개키 [--revoked-keys 파일]] [--venv 경로 --wheelhouse 경로] [--json] [--workspace 경로]
 python -m platform_candidate_v014.cli container-check <작업 ID> --run-agent-code [--workspace 경로]
 ```
+
+### 이력과 승인 확인
+
+backup은 종료한 작업 공간에서만 사용합니다. 기존 폴더, 중첩 경로, 활성 소유권 기록, SQLite 보조 파일, 링크, 잘못된 원장을 거부합니다. 원장 검사 상한은 256 MiB입니다. 임시 사본에 모든 일반 파일 및 디렉터리를 보존하고, 파일 해시와 원장을 다시 검사한 뒤 새 경로로 옮깁니다. 소유권 잠금 파일은 복사하지 않습니다. restore는 별도로 보관한 sha256과 동일한 사본만 새 폴더에 복원합니다. 기존 폴더에 덮어쓰지 않습니다. 이력 해시가 없는 구버전은 LEGACY_UNCHAINED로 표시합니다. 외부 경로와 운영 시스템의 변경은 복원하지 않습니다. [업데이트 절차](NPM.md)를 참고하세요.
+
+jobs는 원장을 변경하지 않고 저장된 작업 ID와 상태만 표시합니다. 작업이 진행 중이면 조회가 거부될 수 있으며, 이 출력은 작업의 재실행 허가가 아닙니다. receipt는 A 패키지 내보내기 완료 기록과 원장 고정값을 대조한 뒤 패키지까지 다시 검사해 해시 7개만 JSON으로 출력합니다. 출력은 패키지 외부에 별도로 보존하세요. verify는 신뢰하는 경로로 받은 고정값으로 패키지의 정적 검증을 재현합니다. 이 검사는 게시자 인증이나 실행 승인을 부여하지 않습니다.
+
+`ledger-check`는 승인 및 거절, 복구, 내보내기, 설치 SDK와 컨테이너 실행 이력을 검사합니다. 상태가 BROKEN이면 종료 코드 2입니다. 변경된 행과 마지막 행 삭제를 검출합니다. 전체 DB와 체크포인트를 함께 바꾸거나 과거 사본으로 교체하면 검출할 수 없습니다. 이 기능은 jobs 테이블 전체나 외부 파일의 변조를 인증하지 않습니다.
+
+기존 작업 공간은 프로그램을 닫고 전체 폴더를 별도 위치에 복사한 다음 여세요. 최초 열기에는 CLI 검사도 포함됩니다. 처음 열 때 기존 이력의 해시를 계산하며 그 전의 무결성이나 승인 이력은 소급해 증명할 수 없습니다. 승인은 재시작 후 재사용할 수 없습니다. 손상된 경우 원본을 보존하고 신뢰하는 백업과 비교하세요. 구버전 앱으로 새 원장에 쓰지 마세요.
+
+`FOUNDRY_HUMAN_PRESENCE`의 기본값은 `off`입니다. `ask`는 OS 확인을 시도하고 사용자가 거부하면 멈춥니다. 미지원과 도우미 실행 실패도 차단하려면 `require`를 사용하세요. 지원 대상은 Windows Hello와 macOS LocalAuthentication이며 macOS에서는 Swift 명령줄 도구가 필요합니다. Linux에서는 require가 승인을 거부합니다. 이 설정은 승인, 설치 SDK 검사와 컨테이너 검사에 적용됩니다. 기기를 잠금 해제할 수 있음을 확인하는 절차로, 조직의 사용자 식별은 별도입니다.
+
+검토 화면과 inspect JSON에는 영어 및 한국어 지시 무시 문구, 프롬프트 노출 요구와 숨은 문자 등의 의심 위치가 최대 50개 표시됩니다. 정적 패턴 경고이므로 직접 내용을 검토하세요. 이 요약에는 경로·행·종류만 기록합니다. 패키지의 원본 파일과 변경 내역은 별도로 보존합니다.
+
+### OpenAI 도구 정책
+
+검토한 OpenAI Agents 0.23.1 객체의 진입점에만 적용됩니다. inspect 또는 deliver에 `--agent-policy policy.json`을 추가하거나 앱의 옵션에 파일 경로 또는 JSON을 입력하세요. 예시는 weather의 city 문자열을 32자로 제한하고 실행당 한 번만 호출할 수 있게 합니다.
+
+```json
+{"max_output_tokens": 128, "max_tool_calls": 1, "tools": {"weather": {"city": 32}}, "handoffs": ["billing"]}
+```
+
+- 응답 토큰 한도는 요청당 1~128000이며 기존 값이 더 작으면 유지합니다. SDK에 전달되며 제공자의 동작이나 요금을 보증하지 않습니다.
+- 직접 등록된 함수 도구의 호출 한도는 0~100입니다. 승인한 하위 에이전트도 같은 횟수를 사용합니다. 비어 있는 tools와 handoffs는 각각 모든 도구와 인계를 제외합니다. 허용할 이름은 영문자 또는 밑줄로 시작하는 ASCII 식별자이며 최대 64자입니다.
+- 각 함수는 명시한 모든 문자열 인자를 정확히 받아야 합니다. 한도는 인자별 1~10000자입니다. 공백뿐인 값, 중복 키, 추가 인자를 거부합니다. 모델이 선택한 인자를 실제 함수 호출 전에 검사합니다. 원본 함수 내부의 추가 호출, 네트워크 접근과 부작용은 통제하지 않습니다. MCP 서버와 사용자 지정 모델 설정의 extra_args, extra_body는 이 경로에서 거부합니다.
+- 정책은 계획, 생성 코드, 검증 보고서, 인계서와 실행 정책에 함께 기록되며 수신자가 다시 계산합니다. 원본을 직접 불러오면 이 제한이 적용되지 않습니다. 정책 자체가 외부 실행 권한을 부여하지 않습니다.
+- 생성된 모듈에서 `answer, counters = await run_measured(value)`로 한 번 실행한 결과와 SDK 보고값을 받을 수 있습니다. counters에는 requests, input_tokens, output_tokens, total_tokens, tool_calls가 들어갑니다. 답변과 별도로 관리하고, 비용 비교에는 같은 입력의 실제 과금 자료를 사용하세요.
+
+`--max-turns N`을 지정하면 승인할 진입점의 `Runner.run`에 해당 값을 직접 전달합니다. 앱에서도 같은 옵션을 설정할 수 있습니다. 턴이 부족하면 정상 작업도 도중에 중단될 수 있습니다. 병렬 도구 호출 수, 중첩 에이전트, 재시도, 지출에는 별도 상한이 필요합니다. [SDK 실행 규칙](https://openai.github.io/openai-agents-python/running_agents/)을 참고하세요.
+
+`--output-limit N`은 의존성 없는 순수 함수와 OpenAI Agents, Google ADK, PydanticAI 단일 도구에서 각 문자열 필드에 적용합니다. N은 1~20000의 정수입니다. 반환식을 한 번 계산하고 각 문자열 값을 Python의 len 기준으로 검사합니다. 하나라도 넘으면 전체 반환을 거부합니다. 값을 자르거나 모델 호출 비용을 제한하지 않습니다. 기존 예제와 충돌하면 `FIXTURE_REJECTED_BY_OUTPUT_GUARD`가 발생합니다. 선택하지 않으면 기존 반환 동작을 유지합니다. 승인할 diff, 실행 정책의 entrypoint, 전달 기록의 task와 verification.json에 같은 한도가 담깁니다.
+
+봉인형 SDK에서 같은 옵션을 지정하면 생성한 `foundry_entry.run`의 **최종 반환값**에 한도를 적용합니다. 문자열만 허용하고 객체·목록·None은 거부합니다. LangGraph의 이름 있는 상태 딕셔너리를 반환하는 형식은 이 옵션을 지원하지 않습니다. 입력 예제가 정상이어도 실제 응답은 미평가입니다. 도구 인자, 중간 응답, 이미 발생한 효과와 원래 모듈을 직접 호출하는 경로는 보호하지 않습니다. Docker 검사는 경계 길이, 초과 길이, None, 객체의 고정값 네 가지로 검사 함수만 따로 확인합니다.
+
+`studio-draft`는 state["input"], 문자열 상수, 문자열 연결, 한 번만 대입한 지역 변수와 서식 지정이 없는 f-string을 변환합니다. 임의 호출과 값 재대입은 거부합니다. 원본 폴더에 agent.py, pyproject.toml, fixtures.json만 있는 순수 함수에서 새 검토 폴더를 만듭니다. 추가 고지 파일을 임의로 버릴 수 없으므로 함께 들어 있으면 거부합니다. 단일 answer 문자열에 리터럴·state["input"]·더하기만 허용합니다. 아래 형태의 원본이 대상입니다.
+
+```python
+def agent(state):
+    return {"answer": "OK:" + state["input"]}
+```
+
+출력 JSON의 value를 원본 예제의 answer와 대조하고 소비자 경계 예제 17개를 생성합니다. 원본 해시, 초안 해시, 대조한 예제 수를 표준 출력에 기록합니다. Studio 기본 제한과 출력 키가 다르며 Python의 잘못된 입력에 대한 예외 동작은 옮기지 않습니다. 초안은 앱에서 새로 검사·승인해 B로 내보내야 합니다. 고정된 소비자 코어가 필요하며 자동 가져오기와 실행 권한 승계는 없습니다.
+
+`compare-usage`는 내보낸 A 패키지를 다시 확인하고 사용자가 제공한 JSON 파일을 집계합니다. 루트에는 `schema`가 `foundry-usage/1`이어야 하며 `original`과 `candidate`가 필요합니다. 각 쪽의 `tree_sha256`은 해당 트리의 저장된 해시입니다. `cases` 배열에는 1~1000건이 필요하고 각 행은 다음 키만 가집니다.
+
+- `id`, `model`은 비어 있지 않은 128자 이하의 문자열입니다. ID는 각 쪽에서 유일해야 합니다.
+- `input_sha256`, `output_sha256`은 동일 방식으로 직렬화한 입력과 출력의 SHA-256 소문자 64자리입니다. 양쪽 ID 집합과 각 입력 해시가 일치해야 합니다.
+- `input_tokens`, `output_tokens`, `cost_usd_micros`, `elapsed_ms`는 0~10¹² 정수입니다. 비용은 USD의 백만분의 1 단위로 직접 기록한 수치입니다.
+
+합계와 후보에서 원본을 뺀 차이를 반환합니다. 모델 또는 출력 해시가 달라지면 REVIEW_REQUIRED와 종료 코드 2, 모두 같으면 PAIRED와 0입니다. 외부 기록의 진위와 평가 품질은 확인하지 않습니다. 원문 입력·출력이나 토큰 가격표를 수집하지 않습니다.
+
+선택적으로 `--max-cost-micros`와 `--max-tokens`로 후보 전체의 비용과 총 입출력 토큰 상한을 지정합니다. 0도 유효하며 한도와 같은 값은 허용합니다. `--no-cost-increase`는 한 예제라도 원본보다 비싸면 전체 비용이 줄어도 검토를 요구합니다. 초과 시 budget.exceeded에 이유가 남고 종료 코드는 2입니다. 외부에서 기록한 사용량의 사후 판정이며 모델 호출 중 과금을 차단하지 않습니다.
+
+설치 SDK 검사 시 부모 프로세스가 자식 종료 후 전용 작업 폴더의 파일 수·총 바이트·폴더 수를 확인합니다. 파일 내용이나 이름은 요약에 남기지 않습니다. 임시 쓰기를 허용하지 않는 대상에서 파일이 남으면 실행 후 실패입니다. 실행 도중 삭제한 파일이나 폴더 밖의 효과, 네트워크 사용은 이 관측으로 판정할 수 없습니다.
+
+`preflight`는 저장된 핀으로 A 패키지를 다시 확인합니다. 로컬 시계 기준 정책 유효 기간, 설치 SDK 검사용 Linux x86_64와 대상 CPython, 보안 심사, 미고정 의존성, 네트워크·쓰기 후보를 확인합니다.
+`--venv`와 `--wheelhouse`를 함께 주면 설치 파일을 잠금 해시와 대조합니다. 자동 설치나 패키지 실행은 없습니다.
+`--check-env`는 정적 분석에서 발견한 대문자 이름 최대 50개만 대조합니다. 빈 값도 존재로 세며 선택 입력일 수 있습니다. 동적 이름과 자격 증명 유효성은 판단하지 않습니다.
+`CHECKS_PASSED`는 확인 항목 통과(0), `ATTENTION`은 누락·미확인·미지원 또는 수동 검토 필요(2)입니다. 패키지나 환경 검증 거부 시에는 표준 오류로 사유를 보냅니다(2). 결과로 서명이나 배포 권한이 생기지 않습니다.
+
+`preflight --policy-signature 파일 --policy-key 공개키`는 먼저 내보낼 때 저장한 고정값으로 A를 다시 수신합니다. 별도 파일의 Ed25519 서명을 검사할 때 신뢰할 경로로 받은 32바이트 공개키의 64자리 16진수 문자열을 지정합니다. 하나만 주거나 서명·정책·시각이 일치하지 않으면 거부합니다. 지정하지 않으면 detached_signature.status는 NOT_CHECKED입니다. VALID는 키와 정책 서명이 일치하고 시각이 유효하다는 뜻입니다. 선택 사항인 --revoked-keys 파일은 폐기한 공개키 SHA-256의 소문자 64자리 문자열 배열입니다. 해당 키가 있거나 형식이 잘못되면 거부하며, 통과 시 목록의 해시를 남깁니다. 목록의 출처와 최신성은 운영자가 확인합니다. 온라인 폐기 상태와 운영 집행은 확인하지 않으며 패키지의 PENDING_ORG_SIGNATURE 기록과 배포 권한은 변경하지 않습니다.
+
+분리 파일은 schema=`foundry-policy-signature/v1`, alg=`Ed25519`, policy_id, policy_sha256, key_id, signature 여섯 필드의 JSON입니다. policy_id와 policy_sha256은 signing-request.json의 값이며 key_id는 공개키 바이트의 SHA-256 소문자 16진수입니다. 서명할 바이트는 ASCII 스키마명, LF 한 개, 정책 해시 소문자 64자리의 연결입니다. 끝에 줄바꿈은 없습니다. 외부 서명자가 64바이트 서명을 표준 Base64로 인코딩해 signature에 넣습니다. 개인키를 Foundry에 전달하지 않습니다.
 
 `container-check`는 내보낸 봉인 SDK 에이전트를 Docker 안에서 확인합니다(`run_container_check`). 에이전트 코드를 실행하므로 정적 검토와 분리했고,
 `--run-agent-code`가 없으면 아무것도 시작하지 않고 `CODE_EXECUTION_NOT_REQUESTED`로 거부합니다(종료 코드 2). 통과하면 0, 발견이 있거나 거부되면 2입니다.
@@ -348,7 +436,8 @@ python -m platform_candidate_v014.cli container-check <작업 ID> --run-agent-co
 | 130 | 다른 단계에서 Ctrl-C |
 
 `inspect --json`은 한 줄 JSON입니다:
-`{"status", "job", "plan_hash", "profile", "sealed_not_inspected", "security_review"}`. `security_review`는 심사의 `status` 하나입니다.
+`{"status", "job", "plan_hash", "profile", "sealed_not_inspected", "agent_graph", "diagnostics", "output_guard", "max_turns", "agent_policy", "prompt_injection", "input_rules", "security_review"}`. `security_review`는 심사의 `status` 하나입니다.
+A 계획의 `diagnostics`에는 원본·후보별 모델 호출 추정 위치, 반복문 내 호출 후보, 네트워크·쓰기 후보, 환경 변수 이름과 의존성 고정 현황이 있다. 위치와 변수는 최대 50개씩 제공한다. 호출 이름과 구문에 의존해 오탐과 누락이 가능하다. 실제 실행 횟수·환경 준비 상태·비용·성능은 검증하지 않는다. B에서는 null이다. 진단이 있는 A를 수신할 때 원본에서 다시 계산한다.
 보안 심사가 `BLOCKED`면 이 줄(또는 검토 내용)을 출력한 뒤 종료 코드 2로 끝납니다.
 기본 작업공간은 데스크톱 앱과 같은 `~/FoundryDeliveryCandidate`라서, 명령줄 작업이 앱 목록에도 나옵니다.
 
@@ -379,10 +468,21 @@ python -m platform_candidate_v014.consumer <패키지> --manifest-sha256 ... --t
 Python에서는 `platform_candidate_v014.consumer.consume(path, pins)`입니다. 7개 고정값(pins)은 **패키지 밖**의 믿을 수 있는
 기록에서 가져와야 합니다. 패키지 안의 값으로 패키지를 확인하면 의미가 없습니다. 내보낸 쪽에서는 `engine.get(job)['export_pins']`가
 그 값입니다. 패키지 코드를 실행하지 않고 바이트만 확인합니다. 통과하면 종료 코드 0과 `"status": "STATIC_A_PACKAGE_ADMITTED"`, 거부하면 종료 코드 2와
-`{"status": "REJECTED", "code": ...}`를 출력합니다. 봉인 프로필 패키지는 지원하지 않습니다
-(`SEALED_PACKAGE_CONSUMPTION_UNSUPPORTED`).
+`{"status": "REJECTED", "code": ...}`를 출력합니다. 봉인형은 시작점과 가드, 변경 파일, 계획, 증거, 실행 정책을 재검증합니다. `fixture_status=SEALED_NOT_EVALUATED`, `runtime=null`이며 동작이나 모델 응답은 검증하지 않습니다.
 
 ## 안정성
 
 알파 단계라서 이 API는 바뀔 수 있습니다. 계획·패키지 파일의 `schema` 값이 형식 버전입니다.
 `foundry/web.py`의 로컬 웹 화면은 예전 개발용이며 이 문서의 대상이 아닙니다.
+
+## 프로그램 빌드 기록과 서명
+
+`platform_candidate_v014/build_program.py`는 프로그램을 빌드하고 BUILD_RECEIPT.json 옆에 bom.cdx.json을 생성합니다. 빌드에 포함한 소스·데이터 파일의 해시와 CPython, Tcl/Tk, PyInstaller 구성 정보를 기록합니다. 이 목록은 전달한 에이전트의 의존성 목록과 별개입니다. 빌드 환경에 존재했다는 정보만으로 모든 런타임 의존성의 실제 포함 여부를 확정할 수 없습니다.
+
+```bash
+python -I -B packaging/supply_chain.py <빌드-폴더> <실행-파일>
+```
+
+위 명령은 실행 파일 해시, 구성품 목록 해시와 소스별 기록의 일치 여부를 대조합니다. 세 파일을 함께 바꿀 수 있는 주체에 대한 발행자 인증은 별도로 필요합니다.
+
+Windows에서는 `--authenticode-sha1`로 인증서 저장소의 인증서를 선택하고 `--timestamp-url`로 RFC 3161 서버를 지정할 수 있습니다. 선택한 경우 프로그램 서명과 타임스탬프 검증이 성공해야 빌드 기록이 남습니다. 인증서 지문과 별개로 파일과 타임스탬프 해시에는 SHA-256을 사용합니다. [Microsoft SignTool 옵션](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)을 따릅니다. 인증서, 비밀키, 타임스탬프 주소는 기본 제공하지 않습니다. 이 경로는 Windows 실행 파일에만 적용됩니다.

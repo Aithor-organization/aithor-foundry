@@ -1,0 +1,13 @@
+{
+  "name": "aithor-foundry",
+  "version": "0.1.0-rc.1",
+  "description": "Review Python agents and deliver guarded source after explicit approval. Requires CPython 3.12+.",
+  "license": "Apache-2.0",
+  "author": "AITHOR",
+  "homepage": "https://github.com/aithor-organization/aithor-foundry",
+  "repository": "github:aithor-organization/aithor-foundry",
+  "bin": {"aithor-foundry": "bin/aithor-foundry.cjs"},
+  "engines": {"node": ">=22"},
+  "files": ["bin", "runtime", "manifest.json", "LICENSE", "NOTICE", "README.md", "README.ko.md"],
+  "publishConfig": {"registry": "https://registry.npmjs.org/", "tag": "next", "access": "public"}
+}

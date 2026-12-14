@@ -33,7 +33,7 @@ def metadata_gate():
 
 def guard(limit,invisible=False):
     need(type(limit) is int and 1<=limit<=10000,'INPUT_LIMIT_INVALID')
-    tail='\n'+input_rules.clause('payload["input"]',12) if invisible else ''
+    tail='\n'+input_rules.clause('payload["input"]',12, invisible) if invisible else ''
     return ('def _foundry_payload_guard(payload):\n'
             '    if (type(payload) is not dict or set(payload) != {"input"}\n'
             '            or type(payload["input"]) is not str or len(payload["input"]) > '+str(limit)+tail+'):\n'

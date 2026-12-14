@@ -1,6 +1,6 @@
 # Local setup
 
-Foundry needs Python 3.12 or newer with Tk and installs nothing automatically.
+The CLI requires Python 3.12 or newer. The optional desktop requires Tk. See [npm installation](NPM.md) for the source archive. No dependencies are installed automatically.
 Python 3.11 is refused: it raises no audit event when a thread starts, so
 `foundry/runtime_guard.py` could not deny thread starts there.
 
@@ -21,9 +21,9 @@ On macOS with Homebrew Python, also install `python-tk@3.x`; see the
 The AgentShield static compiler (security review) is included in `shield_core/`
 and runs by default. Loop and the native Compiler are external components and
 are not distributed here. Their installation input (`cores.lock.json`) is absent,
-and each adapter reports itself unavailable. A missing
-or changed installation never becomes an admission: the CLI returns `BLOCKED`
-with a dependency error, and nothing is installed or bypassed.
+and each adapter reports itself unavailable. Their absence does not block static A delivery.
+When Shield is absent, its review is NOT_RUN. Failure of an installed Shield
+blocks approval. See docs/SECURITY_REVIEW.md for the exact dispositions.
 
 ## Tests
 

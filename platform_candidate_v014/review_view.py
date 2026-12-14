@@ -6,11 +6,11 @@ Whether a person read it is the front end's duty (docs/API.md, front-end contrac
 Text only; nothing here decides, writes or runs anything. Part of the producer revision, because it decides what is shown.
 """
 import json
-from . import profile,studio_b,security_review,input_rules,review_ko
+from . import injection_scan, diagnostics,profile,studio_b,security_review,input_rules,review_ko
 
 TITLES={
-'ko':{'recovery_warning':'','sealed':'','security_review':'','limit':'최대 입력 글자 수','input_rules':'문자 규칙','diff':'변경 내용','impact':'영향','changed':'바뀌는 것','preserved':'그대로인 것','plan':'','package':'저장 패키지','signature':'','sdk':'','recovery_record':'','export_record':'','b_limits':'','scope':'','expert_plan':'계획 전체'},
-'en':{'recovery_warning':'','sealed':'','security_review':'','limit':'Maximum input characters','input_rules':'Character rule','diff':'Change','impact':'Impact','changed':'Changed','preserved':'Kept as is','plan':'','package':'Saved package','signature':'','sdk':'','recovery_record':'','export_record':'','b_limits':'','scope':'','expert_plan':'Whole plan'}}
+'ko':{'recovery_warning':'','sealed':'','security_review':'','diagnostics':'최적화 검토와 실행 전 점검','limit':'최대 입력 글자 수','input_rules':'문자 규칙','diff':'변경 내용','impact':'영향','changed':'바뀌는 것','preserved':'그대로인 것','plan':'','package':'저장 패키지','signature':'','sdk':'','recovery_record':'','export_record':'','b_limits':'','scope':'','expert_plan':'계획 전체'},
+'en':{'recovery_warning':'','sealed':'','security_review':'','diagnostics':'Optimization and preflight','limit':'Maximum input characters','input_rules':'Character rule','diff':'Change','impact':'Impact','changed':'Changed','preserved':'Kept as is','plan':'','package':'Saved package','signature':'','sdk':'','recovery_record':'','export_record':'','b_limits':'','scope':'','expert_plan':'Whole plan'}}
 SCOPE={'en':'Static source delivery or closed JSON B fixtures. The installed-SDK check of an exported A package (Linux, hash-locked venv) runs only when you press it, and its result is shown with its job. Other user-code execution, OS isolation, clean host and Studio UI import: NOT_RUN.',
        'ko':'정적 소스 전달 또는 폐쇄형 JSON B fixture 검사. 내보낸 A 패키지의 설치 SDK 검사(Linux, 해시 고정 venv)는 버튼을 누를 때만 실행되며 결과는 해당 작업에 표시됩니다. 그 밖의 사용자 코드 실행·OS 격리·새 컴퓨터·Studio UI import: NOT_RUN.'}
 B_LIMITS='B: closed JSON literal/path/string concat only; no upper/lower, added length guard, coercion, code or inherited approval. Studio UI import NOT_RUN.'
@@ -24,12 +24,36 @@ def build(engine,job,language='ko',expert=False):
         # One escape for every front end: a name or a diff cannot hide or reorder what is shown.
         if text.strip():found.append({'kind':kind,'title':TITLES[lang][kind],'text':input_rules.visible(text.strip('\n')),'warning':bool(warning)})
     shield=plan.get('checks',{}).get('security_review');counts=(shield or {}).get('counts',{})
-    add('recovery_warning',recovery_notice(row),True)
+    warning = recovery_notice(row)
+    if getattr(engine, 'integrity', {}).get('status') == 'BROKEN':
+        warning += ('\n기록 손상으로 승인과 실행을 중단했습니다. 원본을 보존하고 ledger-check 결과를 확인하세요.'
+                    if lang == 'ko' else '\nLedger integrity check failed. Preserve the store and review ledger-check before proceeding.')
+    add('recovery_warning',warning,True)
     add('sealed',sealed_text(plan.get('impact',{}),lang),True)
     # The security review comes before the diff, so BLOCKING and OPEN findings are read before approving.
-    add('security_review',security_review.text(shield,lang),shield is None or shield['status']!='REVIEWED' or any(counts.get(d) for d in ('BLOCKING','NEEDS_APPROVAL','OPEN')))
+    scan = plan.get('checks', {}).get('prompt_injection')
+    note = ('\n' + injection_scan.text(scan, lang)) if scan and scan['total'] else ''
+    add('security_review',security_review.text(shield,lang) + note,bool(note) or shield is None or shield['status']!='REVIEWED' or any(counts.get(d) for d in ('BLOCKING','NEEDS_APPROVAL','OPEN')))
+    if 'diagnostics' in plan: add('diagnostics',diagnostics.text(plan['diagnostics'],lang))
     add('limit',str(plan['limit']))
-    if 'input_rules' in plan:add('input_rules','보이지 않는 문자·제어 문자도 거부' if lang=='ko' else 'also refuses invisible and control characters')
+    labels = []
+    if 'agent_policy' in plan:
+        labels.append(('OpenAI 도구와 실행 한도 ' if lang == 'ko' else 'OpenAI tools and limits ') + json.dumps(plan['agent_policy'], sort_keys=True))
+    if 'max_turns' in plan:
+        labels.append(('OpenAI Runner 실행당 최대 %d턴 · 과금 상한은 별도' if lang == 'ko'
+                       else 'OpenAI Runner maximum %d turns per run · no billing cap') % plan['max_turns'])
+    if 'output_guard' in plan:
+        if plan['profile'] == profile.sdk_entry_profile.PROFILE:
+            label = ('최종 응답은 최대 %d자의 문자열만 허용 · 모델 호출 후 검사' if lang == 'ko'
+                     else 'Final response must be text up to %d characters · checked after the call')
+        else:
+            label = '반환 문자열 하나당 최대 %d자, 초과 시 반환 거부' if lang == 'ko' else 'Reject returned text over %d characters per field'
+        labels.append(label % profile.output_rules.selected(plan))
+    if 'input_rules' in plan:
+        rule = input_rules.selected(plan)
+        if rule != input_rules.BLANK: labels.append('보이지 않는 문자·제어 문자도 거부' if lang=='ko' else 'also refuses invisible and control characters')
+        if rule in input_rules.BLANK_RULES: labels.append('빈 문자열과 공백만 있는 입력 거부' if lang=='ko' else 'refuses empty or whitespace-only text')
+    if labels: add('input_rules', '\n'.join(labels))
     add('diff',plan['diff']);add('impact',impact_text(plan['impact'],lang,expert));add('plan','Plan hash: '+row['plan_hash'])
     if row['export_path']:add('package',row['export_path'])
     if row['export_path'] and any(item['mode']=='A' and item['outcome']=='COMMITTED' for item in row['exports']):add('signature',SIGNATURE_PENDING,True)
@@ -128,6 +152,20 @@ def sdk_text(engine,row,checks):
         elif outcome=='SDK_RUN_FAILED_AFTER_START':lines.append('  '+str(check.get('code'))+' — failed after the start; effects unconfirmed, raw child output kept in the folder, not retried automatically / 시작 후 실패, 영향 미확인, 원출력 보존, 자동 재시도 없음')
         else:
             lines.append('  findings / 발견: '+(', '.join(check.get('findings') or []) or 'none / 없음'))
+            comp = check.get('comparison')
+            if comp and check.get('observed_now') == 'UNCHANGED':
+                lines.append('  Output matches / 출력 일치 · %d/%d' % (comp['matched'], len(comp['pairs']))
+                             if comp['aligned'] else '  Cases unaligned / 비교할 예제 불일치')
+                totals = comp['invocation_total_ns']
+                if totals:
+                    lines.append('  Single run / 단일 실행 합계 (ms) · %.3f → %.3f' % (totals['original']/1e6, totals['candidate']/1e6))
+                for side, effects in comp['audit_events'].items():
+                    lines.append('  %s · denied / 차단 %d · scratch writes / 임시 쓰기 %d' %
+                                 (side, effects['denied'], effects['scratch_writes']))
+                if 'workspace_observation' in check:
+                    observed = check['workspace_observation']
+                    lines.append('  Residual files / 종료 후 파일 %d · %d bytes · 폴더 %d' % (observed['files'], observed['bytes'], observed['directories']))
+                lines.append('  Model cost and tokens not measured / 모델 비용과 토큰 미측정')
             lines+=['  qualification / 단서: '+q for q in check.get('qualifications') or []]
         if check.get('file'):lines.append('  file / 파일: '+check['file']+' (now: '+check.get('observed_now','?')+')')
         elif outcome!='REJECTED':lines.append('  folder / 폴더: '+str(check.get('folder'))) # a refused check leaves no folder

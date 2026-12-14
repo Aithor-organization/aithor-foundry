@@ -18,12 +18,13 @@ import tomllib
 import zipfile
 from pathlib import Path
 from .dependencies import Blocked, inventory
+from . import legal_notices
 from .compat_aside import ASIDE_NOTE, ENV_EXAMPLE, PICKLE, PICKLE_NOTE, aside, folder_note, resolve, settle, unpruned
 
 # Directories left out wherever they are; their contents are not read.
 SKIP_DIRS = frozenset(('.git', '.hg', '.svn', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.tox', '.nox',
                        '.venv', 'venv', 'node_modules', '.idea', '.vscode', '.ipynb_checkpoints', 'build', 'dist'))
-TOP_DIRS = frozenset(('docs', 'doc', '.github', '.gitlab', '.devcontainer'))  # left out at the top level only; tests/ is set aside (compat_aside)
+TOP_DIRS = frozenset(('.github', '.gitlab', '.devcontainer'))  # left out at the top level only; tests/ is set aside (compat_aside)
 ANY_FILES = re.compile(r'^(\.DS_Store|Thumbs\.db|desktop\.ini|.*\.pyc|.*\.pyo)$')
 TOP_FILES = re.compile(r'^((README|LICENSE|LICENCE|NOTICE|COPYING|CHANGELOG|CHANGES|CONTRIBUTING|CODE_OF_CONDUCT|SECURITY|AUTHORS|'
                        r'HISTORY)([._-].*)?|.*\.(md|rst)|\.gitignore|\.gitattributes|\.editorconfig|\.python-version|\.pre-commit-config\.yaml|'
@@ -71,7 +72,9 @@ def env_value(raw):
 def excluded(rel, is_dir):
     parts = rel.split('/')
     if is_dir: return parts[-1] in SKIP_DIRS or parts[-1].endswith('.egg-info') or (len(parts) == 1 and parts[0] in TOP_DIRS)
-    return bool(ANY_FILES.match(parts[-1]) or (len(parts) == 1 and TOP_FILES.match(parts[0])))
+    if ANY_FILES.match(parts[-1]): return True
+    if legal_notices.is_notice(rel): return False
+    return len(parts) == 1 and bool(TOP_FILES.match(parts[0]))
 
 
 ENV_EXAMPLE_MAX = 64 * 1024
@@ -163,6 +166,11 @@ def collect(source):
     """(package blobs, {left-out name: description}). Everything else is read exactly as dependencies.inventory reads it."""
     path = Path(source)
     left = {}
+
+    def checked(blobs, omitted=()):
+        legal_notices.check_declarations(blobs, omitted)
+        return blobs, dict(sorted(left.items()))
+
     if path.is_file() and path.suffix.lower() == '.zip':
         with zipfile.ZipFile(path) as archive:
             names = [e.filename for e in archive.infolist()]
@@ -185,15 +193,15 @@ def collect(source):
                     info = archive.getinfo(name)  # sizes are checked before anything is decompressed
                     if info.file_size > ENV_EXAMPLE_MAX or info.compress_size > ENV_EXAMPLE_MAX: env_example(name, b'x' * (ENV_EXAMPLE_MAX + 1))
                     with archive.open(info) as f: env_example(name, f.read(ENV_EXAMPLE_MAX + 1))
-        if not drop: return inventory(path), {}
+        if not drop: return checked(inventory(path))
         inside = {d: [n for n in names if n.startswith(d) and not n.endswith('/') and not any(
                       excluded('/'.join(n.split('/')[:k]), k < len(n.split('/'))) for k in range(2, len(n.split('/')) + 1))]
                   for d in set_aside if d.endswith('/')}
         blobs, keep, noted = nothing_left(lambda: resolve(lambda keep: inventory(path, skip=drop - keep), set_aside, inside, sizes.get), left)
         settle(left, keep, noted)
         imported_left_out(blobs, left)
-        return blobs, dict(sorted(left.items()))
-    if not path.is_dir(): return inventory(path), {}
+        return checked(blobs, drop - keep)
+    if not path.is_dir(): return checked(inventory(path))
     prune, set_aside, inside, inside_dirs = [], set(), {}, {}
     def listed(folder, rel):  # the names in a folder set aside whole, without reading them; excluded folders stay out
         files, skipped = [], set()
@@ -201,7 +209,10 @@ def collect(source):
             sub = Path(root).relative_to(path).as_posix() + '/'
             for d in list(dirs):
                 if excluded(sub + d, True): dirs.remove(d); skipped.add(sub + d)
-            files += [sub + n for n in names if not excluded(sub + n, False)]
+            for n in names:
+                name = sub + n
+                if excluded(name, False): skipped.add(name)
+                else: files.append(name)
         inside[rel + '/'], inside_dirs[rel + '/'] = files, skipped
     def has_python(folder, what='python'):
         if what == 'project': return (folder / 'pyproject.toml').is_file()  # a separate project (a front-end server, an ingestion job)
@@ -234,7 +245,8 @@ def collect(source):
                                                       inside, lambda name: (path / name).lstat().st_size), left)
     settle(left, keep, noted)
     imported_left_out(blobs, left)
-    return blobs, dict(sorted(left.items()))
+    omitted = set(prune).union(*inside.values(), *inside_dirs.values()) - keep
+    return checked(blobs, omitted)
 
 
 
@@ -356,7 +368,11 @@ def graph_view(raw):
 
 def view(blobs):
     """(blobs the profiles judge, notes, names added only to the view). The input dict is not changed."""
-    if type(blobs) is not dict or not all(type(v) is bytes for v in blobs.values()) or 'definition.json' in blobs: return blobs, [], ()
+    if type(blobs) is not dict or not all(type(v) is bytes for v in blobs.values()): return blobs, [], ()
+    blobs, notices = legal_notices.split(blobs)
+    if 'definition.json' in blobs:
+        if notices: raise Blocked('B_LICENSE_FILES_UNSUPPORTED: the closed Studio B package cannot carry these notices')
+        return blobs, [], ()
     from . import facilities_profile
     if facilities_profile.claims(blobs): return blobs, [], ()  # the facilities document keeps its exact seven-file boundary
     seen = dict(blobs); notes = []; added = ()
@@ -379,4 +395,5 @@ def restore(candidate, blobs, seen, added):
         if name in blobs and seen.get(name) != blobs[name]:
             if out.get(name) != seen[name]: raise Blocked('CANDIDATE_STRUCTURE_CHANGED: %s was changed' % name)
             out[name] = blobs[name]
+    out.update((name, raw) for name, raw in blobs.items() if legal_notices.is_notice(name))
     return out

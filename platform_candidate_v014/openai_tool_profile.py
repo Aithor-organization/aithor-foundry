@@ -26,7 +26,7 @@ def shape(node):return ast.dump(node,include_attributes=False)
 def guard(limit,invisible=False):
     need(type(limit) is int and 1<=limit<=10000,'INPUT_LIMIT_INVALID')
     condition='type(input) is not str or len(input) > '+str(limit)
-    if invisible:condition='('+condition+'\n'+input_rules.clause('input',12)+')'
+    if invisible:condition='('+condition+'\n'+input_rules.clause('input',12, invisible)+')'
     return ('    if '+condition+':\n'
             '        raise ValueError("Foundry input contract rejected")\n')
 

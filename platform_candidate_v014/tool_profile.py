@@ -43,7 +43,7 @@ def shape(node):
 
 def guard(limit, invisible=False):
     need(type(limit) is int and 1 <= limit <= 10000, 'INPUT_LIMIT_INVALID')
-    tail = '\n' + input_rules.clause('state["input"]', 12) if invisible else ''
+    tail = '\n' + input_rules.clause('state["input"]', 12, invisible) if invisible else ''
     return (f'    if (type(state) is not dict or set(state) != {{"input"}}\n'
             f'            or type(state["input"]) is not str or len(state["input"]) > {limit}{tail}):\n'
             '        raise ValueError("Foundry input contract rejected")\n')

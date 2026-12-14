@@ -133,7 +133,4 @@ graph.py (anything besides its typing, langgraph and helper imports, plain State
 annotations, defs and the wiring, or a decorator, default or annotation that runs when
 a def is defined) and helper modules. A name shared by two parts is numbered, and a
 character that does not print is spelled out. The plan hash covers that list. B export is
-unavailable. The captured-byte consumer refuses sealed packages
-(`SEALED_PACKAGE_CONSUMPTION_UNSUPPORTED`) because its check re-derives owned-IR
-outputs, which sealed nodes do not have. The installed-SDK check does not run
-them either.
+unavailable. The static consumer rechecks the sealed structure, guard and evidence against the external pins. It reports SEALED_NOT_EVALUATED. The installed-SDK check does not execute these packages.

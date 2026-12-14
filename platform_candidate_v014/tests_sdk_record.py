@@ -54,6 +54,58 @@ class SdkCheckRecord(unittest.TestCase):
         env, child = doubles(self.source, **double)
         with env, child: return self.engine.run_sdk_check(job, venv, house)
 
+    def test_comparison_is_derived_and_only_displayed_while_unchanged(self):
+        from .review_view import sdk_text
+        job, _, _ = self.exported()
+        before = inventory(self.source)
+        out = child_out(before, propose(before, 1000)[1], answer='different')
+        for record in out['artifacts'].values():
+            for case in record['cases']:
+                case['elapsed_ns'] = 500
+        check = self.run_check(job, child=out)
+        comparison = check['comparison']
+        self.assertEqual(comparison['matched'], 3)
+        self.assertEqual(comparison['pairs'][0]['output'], 'DIFFERENT')
+        self.assertEqual(comparison['invocation_total_ns']['original'], 2000)
+        self.assertEqual(comparison['audit_events']['unassigned']['denied'], 1)
+        view = lambda: sdk_text(self.engine, self.engine.get(job), self.engine.sdk_checks(job))
+        self.assertIn('3/4', view())
+        path = Path(check['file'])
+        data = json.loads(path.read_bytes())
+        data['comparison']['matched'] = 4
+        path.write_bytes(canonical(data))
+        self.assertNotIn('Output matches', view())
+        with self.assertRaisesRegex(Blocked, 'CONTRADICTORY: comparison'):
+            self.engine.sdk_result(path.parent)
+        del data['comparison']
+        self.assertIn('comparison', sdk_delivery.receipt_contradiction(data))
+        data['observations']['original']['cases'][0]['elapsed_ns'] = True
+        self.assertIn('malformed', sdk_delivery.receipt_contradiction(data))
+
+    def test_legacy_receipts_and_incomplete_pairs(self):
+        job, _, _ = self.exported()
+        path = Path(self.run_check(job)['file'])
+        data = json.loads(path.read_bytes())
+        del data['comparison']
+        path.write_bytes(canonical(data))
+        self.assertNotIn('comparison', self.engine.sdk_result(path.parent))
+        data['observations']['candidate']['cases'][0]['output']['answer'] = 'tampered'
+        self.assertIn('matching outputs', sdk_delivery.receipt_contradiction(data))
+        out = dict(artifacts=data['observations'], denied_events=[])
+        cases = out['artifacts']['candidate']['cases']
+        cases[0]['completed'] = False
+        report = sdk_delivery.comparison(out, [])
+        self.assertEqual(report['pairs'][0]['output'], 'INCOMPLETE')
+        self.assertIsNone(report['invocation_total_ns'])
+        self.assertFalse(sdk_delivery.comparison(out, ['candidate: SDK_CASES_INCOMPLETE'])['aligned'])
+        cases.reverse()
+        self.assertFalse(sdk_delivery.comparison(out, [])['aligned'])
+        cases.pop()
+        self.assertFalse(sdk_delivery.comparison(out, [])['aligned'])
+        for record in out['artifacts'].values():
+            record['cases'] = cases + cases
+        self.assertFalse(sdk_delivery.comparison(out, [])['aligned'])
+
     def test_export_records_the_seven_consumer_pins(self):
         job, out, pins = self.exported(); recorded = self.engine.get(job)['export_pins']
         self.assertEqual(recorded, pins); self.assertEqual(consumer.consume(out, recorded)['status'], 'STATIC_A_PACKAGE_ADMITTED')

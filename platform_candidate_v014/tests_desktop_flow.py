@@ -48,6 +48,37 @@ class Flow(unittest.TestCase):
 
     def visible(self): return {name for name in theme.STEP_BUTTONS if self.ui.widgets[name].winfo_manager()}
 
+    def test_output_bound_survives_reopen(self):
+        from tests.test_tool_static_delivery import tool_blobs
+        from .dependencies import write_blobs
+        source = self.base / 'tool'
+        write_blobs(source, tool_blobs())
+        self.ui.output_limit.set('128')
+        job = self.inspect(source)
+        self.assertEqual(self.ui.engine.get(job)['payload']['output_guard']['max_chars_per_value'], 128)
+        self.ui.output_limit.set('')
+        self.ui.jobs.set(job + ' | REVIEW_REQUIRED')
+        self.ui.reopen()
+        self.assertEqual(self.ui.output_limit.get(), '128')
+
+    def test_blank_selection_and_preflight_survive_reopen(self):
+        from tests.test_sdk_entry import OPENAI
+        from .dependencies import write_blobs
+        source = self.base / 'agent'
+        write_blobs(source, OPENAI)
+        self.ui.blank.set('1')
+        self.ui.max_turns.set('2')
+        job = self.inspect(source)
+        self.assertEqual(self.ui.engine.get(job)['payload']['max_turns'], 2)
+        self.ui.max_turns.set('')
+        self.assertEqual(self.ui.engine.get(job)['payload']['input_rules'], {'rule': 'reject_blank'})
+        self.ui.blank.set('0')
+        self.ui.jobs.set(job + ' | REVIEW_REQUIRED')
+        self.ui.reopen()
+        self.assertEqual((self.ui.blank.get(), self.ui.invisible.get()), ('1', '0'))
+        self.assertEqual(self.ui.max_turns.get(), '2')
+        self.assertIn('최적화 검토와 실행 전 점검', self.ui.text.get('1.0', 'end'))
+
     def test_four_presses_take_a_folder_to_a_package(self):
         self.inspect(); self.assertEqual(self.visible(), {'approve', 'reject'})
         self.assertEqual(str(self.ui.widgets['approve'].cget('state')), 'disabled')  # nothing is approved without the tick

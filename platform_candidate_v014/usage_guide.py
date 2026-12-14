@@ -50,7 +50,8 @@ def sections(lang):
              '「후보 복구」로 후보만 격리하세요. 원본과 이미 내보낸 사본은 지우지 않으며, 결과는 자동으로 다시 시도하지 않습니다. '
              '내보낸 작업을 다른 폴더에 다시 내보내려면 「자세히」를 열어 「다시 확인」을 누릅니다.'),
             ('하지 않는 것', '기본 흐름(검사·승인·후보·재검사·내보내기)에서는 대상 코드나 모델을 실행하지 않고, 업무 품질을 판단하지 않습니다. '
-             '예외는 하나입니다. Linux에서 「설치 SDK 검사 실행」을 직접 누르면 내보낸 A 패키지를 해시 고정 venv의 실제 SDK로 실행해 확인하고, 결과는 그 작업에 남습니다. '
+             '선택한 문자 규칙은 검토 화면에 나타납니다. 빈칸 거부를 켜면 빈 문자열과 공백뿐인 입력을 거부합니다. '
+             'Docker 확인은 내보낸 봉인 SDK 에이전트의 입력 거부를 확인합니다. Linux에서 「설치 SDK 검사 실행」을 직접 누르면 내보낸 A 패키지를 해시 고정 venv의 실제 SDK로 실행해 확인하고, 결과는 그 작업에 남습니다. '
              'OS 격리, 새 컴퓨터 검증, Studio 가져오기는 이 프로그램이 수행하지 않습니다(NOT_RUN).'),
             ('화면 읽는 법', '맨 위 표시줄이 지금 단계를, 「지금 할 일」 카드가 할 일과 그 단계의 버튼만 보여 줍니다. 강조된 버튼이 다음 행동입니다. '
              '「자세히」를 누르면 Foundry가 한 일·내가 할 일·그다음과 나머지 버튼을 볼 수 있습니다. 오른쪽 위에서 전문가 보기와 언어를 바꿀 수 있습니다.'),
@@ -72,7 +73,8 @@ def sections(lang):
          '"Recover candidate" quarantines the candidate only. The original and exported copies are never deleted, and nothing is retried automatically. '
          'To export an exported job again, open "Details" and press "Recheck".'),
         ('What it does not do', 'The main flow (inspect, approve, candidate, recheck, export) does not run the target code or any model, and does not judge business quality. '
-         'One exception: on Linux, pressing "Run installed-SDK check" runs the exported A package with the real SDK in a hash-locked venv, and the result stays with that job. '
+         'Review the selected character rules. Refuse blank text rejects empty and whitespace-only strings. '
+         'The Docker check tests input rejection on an exported sealed SDK agent. On Linux, pressing "Run installed-SDK check" runs the exported A package with the real SDK in a hash-locked venv, and the result stays with that job. '
          'OS isolation, clean-host verification and Studio import are not performed by this program (NOT_RUN).'),
         ('Reading the screen', 'The bar at the top shows the step you are in; the "What to do now" card shows what to do and only that step\'s buttons. The highlighted button is next. '
          '"Details" shows what Foundry did, what you do, what comes next and the other buttons. Switch to the expert view or the other language at the top right.'),

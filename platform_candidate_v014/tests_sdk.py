@@ -92,6 +92,12 @@ class InstalledSdk(unittest.TestCase):
         receipt = sdk_delivery.check(out, pins, self.venv, self.house, self.root / 'sdk')
         assert_clean_sdk_receipt(self, receipt)
         self.assertEqual(receipt['sdk_runtime']['langgraph'], '1.2.14'); self.assertEqual(receipt['environment']['wheels_verified_by_lock_hash'], 38)
+        comparison = receipt['comparison']
+        self.assertTrue(comparison['aligned'])
+        self.assertEqual(comparison['matched'], len(json.loads(self.before['fixtures.json'])))
+        self.assertTrue(all(n > 0 for n in comparison['invocation_total_ns'].values()))
+        self.assertFalse(comparison['probe_completed']['candidate']['over-limit'])
+        self.assertTrue(comparison['probe_completed']['original']['over-limit'])
         self.assertEqual(receipt['observations']['candidate']['nodes'], ['__end__', '__start__', 'foundry_input_guard', 'transform'])
         self.assertEqual(receipt['probe_summary']['original']['over-limit'], {'completed': True})  # the disclosed behavior change is real on the SDK
         self.assertTrue((self.root / 'sdk/SDK_DELIVERY_RECEIPT.json').is_file())
@@ -103,10 +109,15 @@ class InstalledSdk(unittest.TestCase):
             engine = Engine(self.root / 'work')
             try:
                 row = engine.prepare(self.source); engine.approve(row['id'], 'APPROVE ' + row['plan_hash'], engine.review(row['id'])['token']); engine.apply(row['id']); engine.verify(row['id']); engine.export(row['id'], self.root / 'pkg')
+                from . import preflight
+                report = preflight.check(engine.get(row['id']), venv=self.venv, wheelhouse=self.house)
+                self.assertEqual((report['sdk']['files'], report['sdk']['wheels']), ('VERIFIED', 38))
+                self.assertEqual(report['issues'], ['SECURITY_REVIEW_REQUIRED'])
                 check = engine.run_sdk_check(row['id'], self.venv, self.house); pins = engine.get(row['id'])['export_pins']; listed = engine.sdk_checks(row['id'])
             finally: engine.close()
         receipt = json.loads(Path(check['file']).read_bytes())
         assert_clean_sdk_receipt(self, receipt)
+        self.assertEqual(check['comparison'], receipt['comparison'])
         self.assertEqual((check['outcome'], check['native_sdk_execution'], check['findings'], check['qualifications']),
                          (receipt['status'], receipt['native_sdk_execution'], receipt['findings'], receipt['qualifications']))
         self.assertEqual((check['tree_sha256'], check['producer_revision']), (pins['tree_sha256'], pins['producer_revision'])); self.assertEqual(listed, [check])
@@ -122,16 +133,17 @@ class InstalledSdk(unittest.TestCase):
     def test_effect_attempts_are_denied_recorded_and_never_pass(self):
         source = (b'try:\n    open("written-by-fixture.txt", "w")\nexcept PermissionError:\n    pass\n' + self.after['graph.py'])
         out = self.child(dict(self.after, **{'graph.py': source}))
-        self.assertIn({'phase': 'graph', 'event': 'open-for-write', 'caller': '<admitted candidate graph.py>:<module>', 'path': 'written-by-fixture.txt'}, out['denied_events']); self.assertFalse(any(p.name == 'written-by-fixture.txt' for p in self.root.rglob('*')))
+        self.assertIn({'phase': 'graph', 'side': 'candidate', 'event': 'open-for-write', 'caller': '<admitted candidate graph.py>:<module>', 'path': 'written-by-fixture.txt'}, out['denied_events']); self.assertFalse(any(p.name == 'written-by-fixture.txt' for p in self.root.rglob('*')))
+        self.assertEqual(sdk_delivery.comparison(out, [])['audit_events']['candidate']['denied'], 1)
         self.assertEqual(sdk_delivery.judge(self.before, dict(self.after, **{'graph.py': source}), 1000, out)[0], 'SDK_DENIED_EFFECT_ATTEMPTED')
         # The tolerated import probe is tied to urllib3's code and the import phase: the same loopback probe from package code is a graph-phase
         # failure. In the graph phase socket creation is already denied (audited before the OS is asked), so the attempt is recorded the same
         # way whether or not an OS sandbox would refuse socket() itself, and swallowing the error does not make it pass.
         out = self.child(dict(self.after, **{'graph.py': b'import socket\nsocket.socket(socket.AF_INET6).bind(("::1", 0))\n'}))
-        self.assertIn({'phase': 'graph', 'event': 'socket.__new__', 'caller': '<admitted candidate graph.py>:<module>', 'family': '10'}, out['denied_events']); self.assertEqual(out['artifacts']['candidate']['load']['error_type'], 'PermissionError')
+        self.assertIn({'phase': 'graph', 'side': 'candidate', 'event': 'socket.__new__', 'caller': '<admitted candidate graph.py>:<module>', 'family': '10'}, out['denied_events']); self.assertEqual(out['artifacts']['candidate']['load']['error_type'], 'PermissionError')
         swallowed = b'try:\n    import socket\n    socket.socket()\nexcept PermissionError:\n    pass\n' + self.after['graph.py']
         out = self.child(dict(self.after, **{'graph.py': swallowed}))
-        self.assertEqual([e for e in out['denied_events'] if e['phase'] == 'graph'], [{'phase': 'graph', 'event': 'socket.__new__', 'caller': '<admitted candidate graph.py>:<module>', 'family': '2'}])
+        self.assertEqual([e for e in out['denied_events'] if e['phase'] == 'graph'], [{'phase': 'graph', 'side': 'candidate', 'event': 'socket.__new__', 'caller': '<admitted candidate graph.py>:<module>', 'family': '2'}])
         self.assertEqual(sdk_delivery.judge(self.before, dict(self.after, **{'graph.py': swallowed}), 1000, out)[0], 'SDK_DENIED_EFFECT_ATTEMPTED')
         # Name resolution without a socket object (gethostbyname/gethostbyaddr/getnameinfo) is a network attempt too, even when its error is swallowed.
         for call, event in (('socket.gethostbyname("localhost")', 'socket.gethostbyname'), ('socket.gethostbyaddr("127.0.0.1")', 'socket.gethostbyaddr'),

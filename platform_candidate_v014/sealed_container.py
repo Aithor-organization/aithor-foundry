@@ -29,7 +29,8 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from .dependencies import Blocked, canonical, digest, inventory, tree_digest, write_blobs
+from . import input_rules, output_rules
+from .dependencies import Blocked, canonical, digest, inventory, json_bytes, tree_digest, write_blobs
 
 PROFILE = 'sdk-agent-sealed-entry-static-v1-candidate'
 IMAGES = {'3.14': 'python:3.14-slim-bookworm@sha256:e60ad028afdcdd14772a3d46decf0eaf616720f9102aeb4397a2045ff6718c3d',
@@ -93,17 +94,21 @@ def run_command(image, env, source, child, probes, name):
                               '/pkg', json.dumps(probes)]
 
 
-def probes(facts, limit):
+def probes(facts, limit, selection=False):
     """Inputs the guard must refuse, then one it must pass, in the entry's own input shape."""
     keys = facts.get('keys')
+    extra_bad = []
+    if selection in input_rules.BLANK_RULES: extra_bad.extend(['', ' '])
+    if selection and selection != input_rules.BLANK: extra_bad.append('\u200b')
     if keys:
         good = {k: 'x' for k in keys}
         extra = next(n for n in ('extra', *('foundry_extra_%d' % i for i in range(len(keys) + 1))) if n not in keys)
-        return {'bad': ['text', {}, dict(good, **{extra: 'x'}), {k: 'x' * (limit + 1) for k in keys}, {k: 1 for k in keys}], 'good': good}
-    return {'bad': [None, 7, ['x'], 'x' * (limit + 1)], 'good': 'hello'}
+        return {'bad': ['text', {}, dict(good, **{extra: 'x'}), {k: 'x' * (limit + 1) for k in keys}, {k: 1 for k in keys},
+                        *[{**good, keys[0]: value} for value in extra_bad]], 'good': good}
+    return {'bad': [None, 7, ['x'], 'x' * (limit + 1), *extra_bad], 'good': 'hello'[:limit]}
 
 
-def judge(out, limit, expected=None, exit_code=0):
+def judge(out, limit, expected=None, exit_code=0, output_limit=None):
     """(outcome, findings, qualifications) of the child's report; expected: how many refusal probes were sent."""
     probe = lambda p: isinstance(p, dict) and type(p.get('input')) is str and type(p.get('verdict')) is str and type(p.get('network_attempts')) is int
     if not isinstance(out, dict) or not isinstance(out.get('bad'), list) or not all(probe(p) for p in out['bad']):
@@ -123,11 +128,18 @@ def judge(out, limit, expected=None, exit_code=0):
         elif probe['network_attempts']: findings.append('input %s: %d network attempts before the refusal' % (probe['input'], probe['network_attempts']))
     if not out.get('bad'): findings.append('no refused-input probe ran')
     good = out.get('good') or {}
-    if good.get('raised') == 'ValueError' and good.get('message') == 'Foundry input contract rejected': findings.append('the good input was refused by the guard')
+    refused = good.get('raised') == 'ValueError' and good.get('message') == 'Foundry input contract rejected'
+    if refused: findings.append('the good input was refused by the guard')
     reached = ('returned %s' % good['returned']) if 'returned' in good else '%s after %d network attempts (first: %s)' % (
         good.get('raised'), good.get('network_attempts', 0), ', '.join(good.get('first_hosts') or []) or 'none')
-    qualifications = ['the good input passed the guard and reached the agent: ' + reached, 'model answer NOT_RUN: the container has no network']
+    observation = 'the good input was refused by the guard' if refused else 'the good input passed the guard and reached the agent: ' + reached
+    qualifications = [observation, 'model answer NOT_RUN: the container has no network']
     qualifications.append('the package runs in the same process as the probes: a package that sets out to fake this report can, so this is not evidence against one')
+    if output_limit is not None:
+        if out.get('output_probes') != ['preserved', 'rejected', 'rejected', 'rejected']:
+            findings.append('final response guard did not preserve boundary text and reject long and non-text responses')
+        else:
+            qualifications.append('synthetic response guard probes passed (limit %d); no model output measured' % output_limit)
     if findings: return 'GUARD_FINDINGS', findings, qualifications
     if 'raised' in good and not good.get('network_attempts'):  # the stand-in API keys are set, so this is the agent's own failure
         return 'AGENT_FAILED_BEFORE_NETWORK', ['the agent raised %s before any network call: %s; with stand-in API keys and no network, '
@@ -155,9 +167,10 @@ def run(command, timeout, cancel, name, log):
     kept = {'out': bytearray(), 'err': bytearray()}
     def drain(stream, key):
         tail, needle = b'', MARK.encode()
-        for chunk in iter(lambda: stream.read(65536), b''):
-            total[0] += len(chunk); kept[key].extend(chunk); del kept[key][:-OUTPUT_LIMIT]
-            if key == 'out': window = tail + chunk; marks[0] += window.count(needle) - tail.count(needle); tail = window[-(len(needle) - 1):]
+        with stream:
+            for chunk in iter(lambda: stream.read(65536), b''):
+                total[0] += len(chunk); kept[key].extend(chunk); del kept[key][:-OUTPUT_LIMIT]
+                if key == 'out': window = tail + chunk; marks[0] += window.count(needle) - tail.count(needle); tail = window[-(len(needle) - 1):]
     readers = [threading.Thread(target=drain, args=(process.stdout, 'out'), daemon=True), threading.Thread(target=drain, args=(process.stderr, 'err'), daemon=True)]
     for reader in readers: reader.start()
     try:
@@ -195,13 +208,18 @@ def check(export_path, pins, facts, limit, requirements, folder, cancel=None):
     wheels = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((folder / 'env' / 'wheels').glob('*.whl')) if p.is_file() and not p.is_symlink()}
     (folder / 'dependencies.json').write_bytes(canonical({'resolved_at_check': True, 'reviewed': False, 'image': image,
                                                           'requirements': requirements, 'wheels_sha256': wheels}))
-    sent, mark = probes(facts, limit), secrets.token_hex(16)
+    plan = json_bytes(package['plan.json'])
+    selection = input_rules.selected(plan)
+    output_limit = output_rules.selected(plan)
+    sent, mark = probes(facts, limit, selection), secrets.token_hex(16)
+    if output_limit is not None:
+        sent['output_limit'] = output_limit
     code, stdout, marks = run(run_command(image, folder / 'env', folder / 'source', folder / 'child.py', dict(sent, mark=mark), name), RUN_TIMEOUT, cancel, name, folder / 'run.log')
     (folder / 'run.out').write_text(stdout)
     lines = [l[len(MARK) + len(mark) + 1:] for l in stdout.splitlines() if l.startswith(MARK + mark + ' ')]
     try: out = json.loads(lines[0]) if len(lines) == 1 and marks == 1 else None
     except ValueError: out = None
-    outcome, findings, qualifications = judge(out, limit, len(sent['bad']), code)
+    outcome, findings, qualifications = judge(out, limit, len(sent['bad']), code, output_limit)
     qualifications.append('%d dependency wheels resolved at check time, not reviewed (dependencies.json)' % len(wheels))
     result = {'outcome': outcome, 'native_sdk_execution': 'RUN_IN_CONTAINER_NO_NETWORK', 'findings': findings, 'qualifications': qualifications,
               'tree_sha256': pins['tree_sha256'], 'producer_revision': pins['producer_revision'], 'image': image, 'container_exit': code, 'child': out}

@@ -42,6 +42,8 @@ class Cli(unittest.TestCase):
         self.assertIn('+def foundry_input_guard(state):', out); self.assertIn('Plan hash: ', out)
         code, out, _ = self.run_cli('inspect', str(self.source), '--limit', '100', '--workspace', str(self.ws), '--json')
         record = json.loads(out)
+        self.assertEqual(record['diagnostics']['method'], 'AST_HEURISTIC')
+        self.assertEqual(record['diagnostics']['cost_tokens_latency'], 'NOT_MEASURED')
         self.assertEqual((code, record['status'], len(record['plan_hash'])), (cli.EXIT_OK, 'REVIEW_REQUIRED', 64))
 
     def test_limit_defaults_to_the_app_value(self):

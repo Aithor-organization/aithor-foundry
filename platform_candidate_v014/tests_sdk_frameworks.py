@@ -89,6 +89,10 @@ class InstalledSourceSdks(unittest.TestCase):
                         package = inventory(root / 'package'); check = engine.run_sdk_check(job, venv, house)
                         self.assertEqual((check['outcome'], check['native_sdk_execution'], check['source']), ('PASS_INSTALLED_SDK_FIXTURES', 'RUN_COMPLETED', 'gui_run'))
                         receipt = json.loads(Path(check['file']).read_text(encoding='utf-8')); assert_accounted(self, target, receipt)
+                        comparison = check['comparison']
+                        self.assertEqual(comparison['matched'], len(json_bytes(before['fixtures.json'])))
+                        self.assertTrue(all(n > 0 for n in comparison['invocation_total_ns'].values()))
+                        self.assertFalse(comparison['probe_completed']['candidate']['over-limit'])
                         self.assertEqual(set(receipt['package']['executed_sha256']), {side + '/' + name for side in ('original', 'source') for name in sdk_targets.get(target)['files']})
                         self.assertEqual((receipt['sdk_env'], receipt['sdk_invocation']), (sdk_targets.get(target)['env'], sdk_delivery.INVOCATION[target]))
                         self.assertIsNone(sdk_delivery.receipt_contradiction(receipt))
@@ -99,6 +103,30 @@ class InstalledSourceSdks(unittest.TestCase):
                         self.assertEqual(engine.link_sdk_check(job, Path(check['folder']))['file_sha256'], check['file_sha256'])  # the same bytes are not recorded twice
                     finally: engine.close()
                     self.assertEqual(inventory(root / 'input'), before); self.assertEqual(inventory(root / 'package'), package)
+
+    def test_tool_output_limit_refuses_long_result_without_losing_fixtures(self):
+        for target in SOURCES:
+            if target == 'crewai':
+                continue
+            venv, house = installation(target)
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                write_blobs(root / 'input', WORKLOADS[target][0])
+                engine = Engine(root / 'store')
+                try:
+                    row = engine.prepare(root / 'input', 1024, output_limit=128)
+                    job = row['id']
+                    engine.approve(job, 'APPROVE ' + row['plan_hash'], engine.review(job)['token'])
+                    engine.save(job)
+                    engine.export(job, root / 'package')
+                    result = engine.run_sdk_check(job, venv, house)
+                    self.assertEqual(result['outcome'], 'PASS_INSTALLED_SDK_FIXTURES', result)
+                    receipt = json.loads(Path(result['file']).read_bytes())
+                    self.assertEqual(receipt['probe_summary']['candidate']['at-limit']['error'], 'Foundry output contract rejected')
+                    self.assertEqual(receipt['output_guard'], row['payload']['output_guard'])
+                    self.assertEqual(receipt['workspace_observation']['files'], 0)
+                finally:
+                    engine.close()
 
     def test_a_candidate_without_its_guard_fails_under_the_installed_sdk(self):
         for target in SOURCES:

@@ -1,0 +1,337 @@
+{
+  "repos": {
+    "langchain-ai/react-agent": "14c6f7de67f4323bc3ef4e852c4a3ac10a061d9c",
+    "langchain-ai/memory-agent": "5f8da0882da30125ab1ad53f6f5e4c2c78a59c71",
+    "langchain-ai/data-enrichment": "c7b76542a68a1e05c5a2eac6ae996b6c120ebcce",
+    "langchain-ai/retrieval-agent-template": "bf0b20c0bcb74044303e90522a7162f67a3a0a0b",
+    "google/adk-samples": "c96d722070521c4cf66d0f3965d6b2e8fc56acde",
+    "crewAIInc/crewAI-examples": "da94a91e691e1cf5b3151416bb15b5b62729bea8"
+  },
+  "totals": {
+    "READY": 13,
+    "REFUSED": 17,
+    "BLOCKED": 10
+  },
+  "examples": [
+    {
+      "repo": "langchain-ai/react-agent",
+      "folder": ".",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "langchain-ai/memory-agent",
+      "folder": ".",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_VERSION_UNSUPPORTED"
+    },
+    {
+      "repo": "langchain-ai/data-enrichment",
+      "folder": ".",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_ENTRY_INPUTS_UNSUPPORTED"
+    },
+    {
+      "repo": "langchain-ai/retrieval-agent-template",
+      "folder": ".",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_ENTRY_UNCLEAR"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/agent-skills-tutorial",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/brand-aligned-presentations",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/brand-search-optimization",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/code-security-fixer",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/evolutionary-llm-optimizer",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/financial-advisor",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/high-volume-document-analyzer",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/llm-auditor",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/multiformat-hybrid-rag",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_VERSION_UNSUPPORTED"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/on-brand-genmedia",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/retail-product-search",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/retail-virtual-tryon",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/small-business-loan-agent",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "google/adk-samples",
+      "folder": "contrib/python/staged-ui-widgets",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/game-builder-crew",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/industry-agents",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "NOTHING_TO_PACKAGE"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/instagram_post",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_ENTRY_UNCLEAR"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/job-posting",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/landing_page_generator",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_ENTRY_UNCLEAR"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/markdown_validator",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/marketing_strategy",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/match_profile_to_positions",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/meta_quest_knowledge",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/prep-for-a-meeting",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "PROFILE_FILES_UNSUPPORTED"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/recruitment",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/screenplay_writer",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "PROFILE_FILES_UNSUPPORTED"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/starter_template",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "PROFILE_FILES_UNSUPPORTED"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/stock_analysis",
+      "status": "BLOCKED",
+      "security": "BLOCKED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": "SECURITY_REVIEW_BLOCKING"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/surprise_trip",
+      "status": "READY",
+      "security": "REVIEWED",
+      "profile": "sdk-agent-sealed-entry-static-v1-candidate",
+      "reason": null
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "crews/trip_planner",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_FILES_UNSUPPORTED"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "flows/content_creator_flow",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "empty"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "flows/email_auto_responder_flow",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_ENTRY_UNCLEAR"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "flows/lead-score-flow",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_ENTRY_UNCLEAR"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "flows/meeting_assistant_flow",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_ENTRY_UNCLEAR"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "flows/self_evaluation_loop_flow",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_ENTRY_UNCLEAR"
+    },
+    {
+      "repo": "crewAIInc/crewAI-examples",
+      "folder": "flows/write_a_book_with_flows",
+      "status": "REFUSED",
+      "security": null,
+      "profile": null,
+      "reason": "SDK_ENTRY_UNCLEAR"
+    }
+  ]
+}

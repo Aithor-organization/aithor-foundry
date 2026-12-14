@@ -1,4 +1,4 @@
-"""Static captured-byte consumption of one exported Foundry A package (foundry-independent-langgraph-source/1).
+"""Static captured-byte consumption of one exported Foundry A package.
 
 `consume(path, pins)` (and the CLI built on it) is the only public entrypoint. The caller supplies pins taken from separately
 reviewed evidence, never from the package. The package directory is read into a byte snapshot (links, hardlinks, non-regular
@@ -6,8 +6,8 @@ files and archives are refused) and every check runs on that snapshot; a second 
 read only detects a change it happens to observe: it is not an atomic snapshot and not a defense against a concurrent writer
 that restores the bytes between reads. The admission is about the bytes that were checked, nothing else.
 
-No package Python is imported or executed and no LangGraph SDK runs: the existing exact-AST profile re-derives the candidate and
-re-checks the authored fixtures from the package's own `original/` bytes. Nothing is written. The producer revision is the pinned
+No package Python is imported or executed. The matching profile regenerates the candidate and checks pure fixtures
+or the sealed structure from the package's own `original/` bytes. Nothing is written. The producer revision is the pinned
 one and is never replaced; the consumer is identified separately by the hash of this file plus the product revision it depends on
 (`engine.revision()`, which does not include this file).
 
@@ -20,7 +20,7 @@ import json
 import re
 import tomllib
 from pathlib import Path
-from . import profile, tool_profile, facilities_profile as facilities, runtime_policy, security_review, input_rules
+from . import injection_scan, diagnostics, legal_notices, profile, facilities_profile as facilities, runtime_policy, security_review, input_rules
 from .dependencies import Blocked, canonical, digest, inventory, json_bytes, read_file, tree_digest
 
 __all__ = ['consume', 'consumer_revision', 'main', 'PINS']
@@ -91,21 +91,12 @@ def consume(path, pins):
 def _admit(blobs, pins):
     """Internal: checks one already captured snapshot against already validated pins. Use consume()."""
     facility='original/vendor/declarative_workflow.py' in blobs
-    tool_source=any(n in blobs for n in ('original/tool.py','original/flow.py','original/agent.py'))
-    tool_original={k[len('original/'):]:v for k,v in blobs.items() if k.startswith('original/')} if tool_source else None
     original={k[len('original/'):]:v for k,v in blobs.items() if k.startswith('original/')}
-    # Sealed-node packages hold code that may call models or tools; byte consumption here re-derives owned-IR outputs, which they do not have.
-    need(not profile.sealed(original), 'SEALED_PACKAGE_CONSUMPTION_UNSUPPORTED: sealed-node packages are not admitted by this consumer')
-    need(not profile.entry_claimed(profile.compat.view(original)[0]), 'SEALED_PACKAGE_CONSUMPTION_UNSUPPORTED: sealed SDK agent packages are not admitted by this consumer')
-    tool_backend=profile.source_backend(tool_original) if tool_source else None
-    tool_admission=tool_backend.detect(tool_original) if tool_source else None
-    support=facilities if facility else profile
-    selected_profile=tool_admission['profile'] if tool_source else support.PROFILE
-    selected_version=tool_admission['version'] if tool_source else support.VERSION
-    plan_schema=getattr(tool_backend,'PLAN_SCHEMA','foundry-sdk-tool-guard-plan/1') if tool_source else facilities.PLAN_SCHEMA if facility else 'foundry-langgraph-file-wiring-plan/1'
-    package_schema=getattr(tool_backend,'PACKAGE_SCHEMA','foundry-independent-sdk-tool-source/1') if tool_source else facilities.PACKAGE_SCHEMA if facility else 'foundry-independent-langgraph-source/1'
-    expected_files=(set(FILES)-{side+'/'+name for side in ('original','source') for name in profile.FILES}) | {side+'/'+name for side in ('original','source') for name in facilities.FILES} | {'task-oracle.json'} if facility else FILES
-    if tool_source:expected_files=(set(FILES)-{side+'/'+name for side in ('original','source') for name in profile.FILES}) | {side+'/'+name for side in ('original','source') for name in tool_backend.FILES}
+    # Validate the envelope before parsing code. Sealed inputs have variable module lists.
+    roots = {name for name in FILES if '/' not in name}
+    expected_files = roots | {side + '/' + name for name in original for side in ('original', 'source')}
+    if facility: expected_files.add('task-oracle.json')
+    if 'source/foundry_entry.py' in blobs: expected_files.add('source/foundry_entry.py')
     need(set(blobs) == expected_files, 'PACKAGE_FILES_UNSUPPORTED')
     if facility:need(blobs['task-oracle.json']==facilities.reference('oracle.json'),'FACILITIES_ORACLE_CHANGED')
     need(digest(blobs['manifest.json']) == pins['manifest_sha256'], 'MANIFEST_PIN_MISMATCH')
@@ -116,6 +107,18 @@ def _admit(blobs, pins):
     need(digest(blobs['plan.json']) == pins['plan_sha256'], 'PLAN_PIN_MISMATCH')
     need(digest(blobs['verification.json']) == pins['report_sha256'], 'REPORT_PIN_MISMATCH')
     manifest, plan, report, handoff = (parsed(blobs[name]) for name in ('manifest.json', 'plan.json', 'verification.json', 'handoff.json'))
+    legal_notices.check_declarations(original, {})
+    entry = plan.get('entry')
+    need(entry is None or type(entry) is str, 'PLAN_BINDING_MISMATCH')
+    detected = profile.detect(original, entry)
+    selected_profile, selected_version = detected['profile'], detected['version']
+    tool_source = selected_profile in profile.SOURCE_PROFILES
+    need(tool_source or selected_profile in (profile.PROFILE, facilities.PROFILE), 'PACKAGE_FILES_UNSUPPORTED')
+    need(facility == (selected_profile == facilities.PROFILE), 'PACKAGE_FILES_UNSUPPORTED')
+    tool_backend = profile.source_backend(original) if tool_source else None
+    sealed = selected_profile in (profile.sealed_profile.PROFILE, profile.sdk_entry_profile.PROFILE)
+    plan_schema = getattr(tool_backend, 'PLAN_SCHEMA', 'foundry-sdk-tool-guard-plan/1') if tool_source else facilities.PLAN_SCHEMA if facility else 'foundry-langgraph-file-wiring-plan/1'
+    package_schema = getattr(tool_backend, 'PACKAGE_SCHEMA', 'foundry-independent-sdk-tool-source/1') if tool_source else facilities.PACKAGE_SCHEMA if facility else 'foundry-independent-langgraph-source/1'
     # Every internal file carries its own refusal, so a producer that rewrites one file and its manifest consistently is still caught.
     need(manifest.get('producer_revision') == pins['producer_revision'], 'PRODUCER_REVISION_PIN_MISMATCH')
     need(set(manifest) == {'schema', 'mode', 'files', 'producer_revision', 'approval_authority'} and manifest['schema'] == package_schema
@@ -134,17 +137,38 @@ def _admit(blobs, pins):
     need(plan.get('schema') == plan_schema and plan.get('profile') == selected_profile and plan.get('platform_version') == selected_version
          and plan.get('revision') == pins['producer_revision'] and plan.get('source_hash') == pins['original_tree'] and plan.get('candidate_hash') == pins['candidate_tree']
          and type(limit) is int, 'PLAN_BINDING_MISMATCH')
-    # Re-derive the candidate and plan diff from the package's own original bytes with the existing pure profile (AST only, no execution).
+    # Re-derive the candidate and plan diff from the package's own original bytes with the matching static profile (AST only, no execution).
     invisible = input_rules.selected(plan)
-    admission, expected, diff = profile.propose(side['original'], limit, invisible=invisible)
+    output_limit = profile.output_rules.selected(plan)
+    agent_policy = plan.get('agent_policy')
+    need('agent_policy' not in plan or type(agent_policy) is dict, 'AGENT_POLICY_INVALID')
+    max_turns = plan.get('max_turns')
+    need('max_turns' not in plan or type(max_turns) is int, 'MAX_TURNS_INVALID')
+    admission, expected, diff = profile.propose(side['original'], limit, invisible=invisible, entry=entry, output_limit=output_limit, max_turns=max_turns, agent_policy=agent_policy)
     need(expected == side['source'], 'CANDIDATE_NOT_DERIVED_FROM_ORIGINAL')
     need(plan.get('diff') == diff, 'PLAN_BINDING_MISMATCH')
-    fresh = profile.recheck(side['original'], side['source'], limit, invisible=invisible)
+    checks = plan.get('checks')
+    if type(checks) is dict and 'prompt_injection' in checks:
+        need(canonical(checks['prompt_injection']) == canonical(injection_scan.scan(original)), 'PLAN_BINDING_MISMATCH')
+    if 'diagnostics' in plan:
+        need(canonical(plan['diagnostics']) == canonical(diagnostics.inspect(original, expected, admission)), 'DIAGNOSTICS_MISMATCH')
+    fresh = profile.recheck(side['original'], side['source'], limit, invisible=invisible, entry=entry, output_limit=output_limit, max_turns=max_turns, agent_policy=agent_policy)
     need(report.get('status') == 'PASS_STATIC_DELIVERY' and report.get('revision') == pins['producer_revision'] and report.get('candidate_hash') == pins['candidate_tree'], 'REPORT_BINDING_MISMATCH')
+    for evidence in (report, at(handoff, ('task',))):
+        need(type(evidence) is dict and ('output_guard' in evidence) == ('output_guard' in fresh)
+             and canonical(evidence.get('output_guard')) == canonical(fresh.get('output_guard')), 'OUTPUT_GUARD_MISMATCH')
+        need(('agent_policy' in evidence) == ('agent_policy' in fresh)
+             and canonical(evidence.get('agent_policy')) == canonical(fresh.get('agent_policy')), 'AGENT_POLICY_MISMATCH')
+        need(('max_turns' in evidence) == ('max_turns' in fresh)
+             and canonical(evidence.get('max_turns')) == canonical(fresh.get('max_turns')), 'MAX_TURNS_MISMATCH')
     review = at(report, ('fixture_review',))
-    need(type(review) is dict and type(review.get('runtime')) is dict and all(report.get(k) == fresh[k] for k in ('status', 'scope', 'input_guard')), 'REPORT_RECHECK_MISMATCH')
+    need(type(review) is dict and (sealed or type(review.get('runtime')) is dict), 'REPORT_RECHECK_MISMATCH')
+    need(all(report.get(k) == fresh[k] for k in ('status', 'scope', 'input_guard')), 'REPORT_RECHECK_MISMATCH')
     drop = lambda value: {k: v for k, v in value.items() if k != 'runtime'}  # the observing interpreter is reported, not compared
     need(drop(review) == drop(fresh['fixture_review']), 'REPORT_RECHECK_MISMATCH')
+    if sealed:
+        need(canonical({k: report.get(k) for k in fresh}) == canonical(fresh), 'REPORT_RECHECK_MISMATCH')
+        need(review.get('status') == 'SEALED_NOT_EVALUATED', 'REPORT_RECHECK_MISMATCH')
     unavailable = {name: at(report, (key, 'status')) for name, key in (('shield', 'shield_candidate'), ('loop', 'loop'))}
     need(all(type(v) is str for v in unavailable.values()), 'REPORT_BINDING_MISMATCH')
     expected_handoff = {('schema',): 'foundry-studio-handoff/0.14-proposed', ('package_mode',): 'A', ('code_revision',): pins['producer_revision'],
@@ -157,34 +181,61 @@ def _admit(blobs, pins):
                         ('evaluation_record', 'code_agent_version', 'source_revision'): pins['original_tree'], ('evaluation_record', 'source', 'source_revision'): pins['original_tree']}
     if tool_source:
         contract=tool_backend.input_contract(limit)
-        expected_handoff.update({('source_platform',):tool_admission['platform'],('source_version',):selected_version,('task','input_contract'):contract,('evaluation_record','input_task','contract'):contract,('evaluation_record','source','platform'):tool_admission['platform'],('evaluation_record','source','platform_version'):selected_version})
+        if sealed:
+            record = admission['sealed']
+            if record.get('input_mode') == 'keys':
+                contract = dict(contract, logical_input='dict of text inputs: ' + ', '.join(record['input_keys']))
+            input_description = ('inputs: ' + ', '.join(record['input_keys']) + ' (each a string)') if record.get('input_mode') == 'keys' else contract
+            tools = [{'node': name, 'kind': node['kind'], 'findings': node['findings'], 'behavior': node['behavior']}
+                     for name, node in record['nodes'].items()]
+            if selected_profile == profile.sdk_entry_profile.PROFILE:
+                tools.extend({'module': name, 'kind': 'sealed', 'findings': item['findings'], 'behavior': item['behavior']}
+                             for name, item in record['extra_modules'].items())
+            expected_handoff.update({('verification_kind',): 'static_structure_preservation_sealed_nodes',
+                ('tools',): tools, ('evaluation_record','tools'): tools,
+                ('evaluation_record','model','status'): 'SEALED_NOT_INSPECTED',
+                ('evaluation_record','success_criteria','authored_fixture_oracle'): 'NOT_EVALUATED: sealed nodes',
+                ('evaluation_record','cost','model_calls'): 'NOT_MEASURED',
+                ('evaluation_record','verification_level'): 'STATIC_STRUCTURE_PRESERVATION_SEALED_NODES'})
+        else:
+            input_description = contract
+        expected_handoff.update({('source_platform',):detected['platform'],('source_version',):selected_version,('task','input_contract'):contract,('evaluation_record','input_task','contract'):input_description,('evaluation_record','source','platform'):detected['platform'],('evaluation_record','source','platform_version'):selected_version})
         need(all(report.get(k)==fresh[k] for k in ('profile','platform','version','intended_behavior_change')), 'REPORT_RECHECK_MISMATCH')
     if facility:
         expected_handoff.update({('verification_kind',):'owned_exact_document_simulation',('task','input_contract'):'exact dict input:string, maximum 1024; existing boundary unchanged',('evaluation_record','success_criteria','authored_fixture_oracle'):'A preserved plus exact reviewed B document addition'})
     need(all(at(handoff, where) == value for where, value in expected_handoff.items()), 'HANDOFF_BINDING_MISMATCH')
     # Security review and runtime policy last, so every earlier refusal keeps its code. Both re-derive from this package's reviewed bytes.
     reviewed = security_review.verify_package(plan, report, selected_profile)
+    if report['loop']['status'] == 'observed':
+        metrics = security_review.loop_metrics(fresh['fixture_review'], reviewed)
+        need(metrics is not None and canonical(report['loop'].get('observations')) ==
+             canonical({'components': {'agent:fixture': metrics}}), 'LOOP_OBSERVATIONS_MISMATCH')
     policy = runtime_policy.verify(blobs, admission, limit, original_tree=pins['original_tree'], candidate_tree=pins['candidate_tree'],
                                    producer_revision=pins['producer_revision'], plan_sha256=pins['plan_sha256'], report_sha256=pins['report_sha256'],
-                                   pyproject=side['source']['pyproject.toml'], input_rules=plan.get('input_rules'), shield_review=reviewed['status'])
+                                   pyproject=side['source']['pyproject.toml'], input_rules=plan.get('input_rules'), output_guard=fresh.get('output_guard'), max_turns=max_turns, agent_policy=agent_policy, shield_review=reviewed['status'])
     policy_sha256 = json_bytes(blobs[runtime_policy.POLICY_FILE])['sha256']
     need(at(handoff, ('runtime_policy',)) == {'file': runtime_policy.POLICY_FILE, 'sha256': policy_sha256, 'signing_request': runtime_policy.REQUEST_FILE,
                                              'signature_status': runtime_policy.SIGNATURE_STATUS, 'enforcement': runtime_policy.ENFORCEMENT}, 'HANDOFF_BINDING_MISMATCH')
     from .engine import revision
     product = revision(); own = read_file(Path(__file__))
+    scope = facilities.SCOPE if facility else SCOPE
+    if tool_source:
+        scope = fresh['scope'] if sealed else 'captured-byte static source admission; not SDK execution, authentication, installation, OS sandbox or Studio import'
     limitations = {'native_sdk_execution': at(handoff, ('acceptance', 'native_sdk_execution')), 'consumer_import_status': at(handoff, ('consumer_import_status',)),
                    'studio_import': at(handoff, ('evaluation_record', 'provenance', 'studio_import')), 'os_sandbox': at(report, ('os_sandbox',)), 'clean_host': at(report, ('clean_host',))}
-    return {'status': 'STATIC_A_PACKAGE_ADMITTED', 'scope': ('captured-byte static source admission; not SDK execution, authentication, installation, OS sandbox or Studio import') if tool_source else facilities.SCOPE if facility else SCOPE, 'profile': selected_profile, 'native_sdk_execution': 'NOT_RUN', 'package_python_imported_or_executed': False,
+    return {'status': 'STATIC_A_PACKAGE_ADMITTED', 'scope': scope, 'profile': selected_profile, 'native_sdk_execution': 'NOT_RUN', 'package_python_imported_or_executed': False,
             'producer_revision': pins['producer_revision'],
             'consumer': {'file_sha256': {'consumer.py': digest(own)}, 'product_revision': product, 'revision': consumer_revision(own, product)},
+            'verification_level': fresh.get('verification_level', 'STATIC_ONLY'),
+            'fixture_status': review['status'], 'diagnostics': plan.get('diagnostics'),
             'trees': {'whole': pins['tree_sha256'], 'original': pins['original_tree'], 'candidate': pins['candidate_tree']},
             'files': len(blobs), 'bytes': sum(map(len, blobs.values())), 'limitations': limitations, 'reported_unavailable': unavailable,
-            'runtime': {'package_observed': review['runtime'], 'consumer_observed': fresh['fixture_review']['runtime']},
+            'runtime': None if sealed else {'package_observed': review['runtime'], 'consumer_observed': fresh['fixture_review']['runtime']},
             'snapshot': 'read twice and compared; not atomic and not a defense against a writer that restores bytes between reads',
-            'runtime_policy': {'sha256': policy_sha256, 'policy_id': policy['policy_id'], 'expires_at': policy['expires_at'], 'signature_status': runtime_policy.SIGNATURE_STATUS,
+            'runtime_policy': {'sha256': policy_sha256, 'policy_id': policy['policy_id'], 'issued_at': policy['issued_at'], 'expires_at': policy['expires_at'], 'signature_status': runtime_policy.SIGNATURE_STATUS,
                                'enforcement': runtime_policy.ENFORCEMENT, 'expiry_checked': False},
             'security_review': {'status': reviewed['status'], 'shield_version': reviewed['shield_version'], 'counts': reviewed['counts']},
-            'input_rules': plan.get('input_rules'),
+            'input_rules': plan.get('input_rules'), 'output_guard': fresh.get('output_guard'), 'max_turns': max_turns, 'agent_policy': agent_policy,
             'bindings': ['pins', 'manifest_files', 'authority_not_inflated', 'required_limits', 'plan_binding', 'plan_derivation', 'report_binding', 'report_recheck', 'handoff_bindings', 'security_review', 'runtime_policy']}
 
 

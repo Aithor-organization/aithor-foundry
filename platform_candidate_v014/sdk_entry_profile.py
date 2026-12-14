@@ -72,14 +72,14 @@ def framework_of(deps, graph_config=False):
     for key, (dists, _, _, _) in shapes.FRAMEWORKS.items():
         if key == 'langgraph' and not graph_config: continue
         for d in deps:
-            name = re.split(r'[\[=<>!~ ]', d, 1)[0].lower().replace('_', '-')
+            name = re.split(r'[\[=<>!~ ]', d, maxsplit=1)[0].lower().replace('_', '-')
             if name in dists: named.append((key, name, d.rsplit('==', 1)[1] if PIN.match(d) else None))
     need(len({k for k, _, _ in named}) <= 1, 'SDK_FRAMEWORKS_MIXED: one folder names one agent SDK: ' + ', '.join(sorted({n for _, n, _ in named})))
     need(named or not graph_config, 'SDK_DEPENDENCIES_UNSUPPORTED: langgraph.json is here but pyproject.toml does not depend on langgraph')
     if not named: return None, '1'
     key, name, version = named[0]
     need(reviewed.get(name) == version, 'SDK_VERSION_UNSUPPORTED: Foundry reviewed %s==%s; this folder asks for %s. Change that '
-         'dependency to %s==%s (or a range that includes it)' % (name, reviewed.get(name), next(d for d in deps if re.split(r'[\[=<>!~ ]', d, 1)[0].lower().replace('_', '-') == name), name, reviewed.get(name)))
+         'dependency to %s==%s (or a range that includes it)' % (name, reviewed.get(name), next(d for d in deps if re.split(r'[\[=<>!~ ]', d, maxsplit=1)[0].lower().replace('_', '-') == name), name, reviewed.get(name)))
     return key, version
 
 
@@ -180,14 +180,26 @@ def detect(blobs, entry=None):
                          'native_sdk_execution': 'NOT_RUN', 'runtime_allowed': False}}
 
 
-def propose(blobs, limit, invisible=False, entry=None):
+def validate_turns(facts, max_turns):
+    need(type(max_turns) is int and 1 <= max_turns <= 10, 'MAX_TURNS_INVALID')
+    need(facts.get('framework') == 'openai-agents' and facts.get('kind') == 'object', 'MAX_TURNS_UNSUPPORTED_PROFILE')
+
+
+def propose(blobs, limit, invisible=False, entry=None, output_limit=None, max_turns=None, agent_policy=None):
     from .profile import guard
     guard(limit, invisible)  # the limit is validated first, as in every profile
     admission = detect(blobs, entry)
     cases = fixtures_of(blobs, admission['entry_facts']['keys'])
     need(all(len(c['input']['input']) <= limit for c in cases), 'FIXTURE_EXCEEDS_LIMIT')
     input_rules.check_fixtures(cases, invisible)
-    text = template.render(admission['entry_facts'], limit, invisible)
+    if output_limit is not None:
+        need(admission['entry_facts']['kind'] != 'graph_keys', 'OUTPUT_GUARD_STRUCTURED_GRAPH_UNSUPPORTED')
+    if max_turns is not None:
+        validate_turns(admission['entry_facts'], max_turns)
+    if agent_policy is not None:
+        from .agent_policy import check
+        agent_policy = check(admission, agent_policy)
+    text = template.render(admission['entry_facts'], limit, invisible, output_limit, max_turns, agent_policy)
     input_rules.parses(text)
     candidate = dict(blobs, **{shapes.ENTRY_FILE: text.encode('utf-8')})
     diff = ''.join(difflib.unified_diff([], text.splitlines(True), fromfile='/dev/null', tofile='candidate/' + shapes.ENTRY_FILE))
@@ -210,7 +222,7 @@ def read_entry(tree):
     return {'module': imp.module, 'name': imp.names[0].name, 'src': src, 'keys': keys, 'limit': limit}
 
 
-def prove(before, after, limit, invisible, entry=None):
+def prove(before, after, limit, invisible, entry=None, output_limit=None, max_turns=None, agent_policy=None):
     """Independent of propose(): the added file is the reviewed text for an entry that exists in the original."""
     added = set(after) - set(before)
     try: tree = ast.parse(after[shapes.ENTRY_FILE].decode('utf-8')) if shapes.ENTRY_FILE in after else None
@@ -225,20 +237,30 @@ def prove(before, after, limit, invisible, entry=None):
                                                  == (facts['module'], facts['name'], facts['src'], facts['keys']),
               'target_bound_once_in_original': written is not None and bound.get(written['name']) == 1,
               'limit_is_the_reviewed_limit': written is not None and written['limit'] == limit,
-              'entry_is_the_reviewed_shape': tree is not None and ast.dump(tree) == ast.dump(ast.parse(template.render(facts, limit, invisible))),
+              'entry_is_the_reviewed_shape': tree is not None and ast.dump(tree) == ast.dump(ast.parse(template.render(facts, limit, invisible, output_limit, max_turns, agent_policy))),
               # byte for byte too: a coding declaration or comment can make Python read other code than the AST compared here
-              'entry_is_the_reviewed_bytes': after.get(shapes.ENTRY_FILE) == template.render(facts, limit, invisible).encode('utf-8')}
+              'entry_is_the_reviewed_bytes': after.get(shapes.ENTRY_FILE) == template.render(facts, limit, invisible, output_limit, max_turns, agent_policy).encode('utf-8')}
+    if output_limit is not None:
+        run = next((n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == 'run'), None) if tree else None
+        returns = [n.value for n in ast.walk(run) if isinstance(n, ast.Return)] if run else []
+        checks['only_guarded_return'] = (len(returns) == 1 and isinstance(returns[0], ast.Call)
+                                           and isinstance(returns[0].func, ast.Name) and returns[0].func.id == 'foundry_output_guard')
+    if max_turns is not None:
+        calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and ast.unparse(node.func) == 'Runner.run'] if tree else []
+        checks['runner_turn_bound'] = (len(calls) == 1 and len(calls[0].keywords) == 1
+                                       and calls[0].keywords[0].arg == 'max_turns'
+                                       and ast.dump(calls[0].keywords[0].value) == ast.dump(ast.Constant(max_turns)))
     need(all(checks.values()), 'SDK_ENTRY_STRUCTURE_CHANGED: ' + ', '.join(k for k, v in checks.items() if not v))
     return checks
 
 
-def recheck(before, after, limit, invisible=False, entry=None):
-    admission, expected, _ = propose(before, limit, invisible, entry)
+def recheck(before, after, limit, invisible=False, entry=None, output_limit=None, max_turns=None, agent_policy=None):
+    admission, expected, _ = propose(before, limit, invisible, entry, output_limit, max_turns, agent_policy)
     need(after == expected, 'CANDIDATE_BYTES_CHANGED')
     input_rules.parses(after[shapes.ENTRY_FILE].decode('utf-8'))
-    checks = prove(before, after, limit, invisible, entry)
+    checks = prove(before, after, limit, invisible, entry, output_limit, max_turns, agent_policy)
     facts = admission['entry_facts']
-    return input_rules.mark({'status': 'PASS_STATIC_DELIVERY', 'profile': PROFILE, 'platform': admission['platform'], 'version': admission['version'],
+    result = input_rules.mark({'status': 'PASS_STATIC_DELIVERY', 'profile': PROFILE, 'platform': admission['platform'], 'version': admission['version'],
             'scope': 'one added entry file; every original file sealed and NOT_INSPECTED; not SDK or model execution',
             'verification_level': 'STATIC_STRUCTURE_PRESERVATION_SEALED_ENTRY', 'structure_proof': checks,
             'sealed': admission['sealed'], 'sealed_behavior': 'NOT_INSPECTED', 'fixture_review': admission['fixture_review'],
@@ -247,6 +269,16 @@ def recheck(before, after, limit, invisible=False, entry=None):
             'intended_behavior_change': 'reject non-string or over-bound input before the agent runs',
             'native_sdk_execution': 'NOT_RUN', 'os_sandbox': 'NOT_RUN', 'clean_host': 'NOT_RUN',
             'optimization': 'UNAVAILABLE: no runtime measurement', 'ongoing_operation': 'host responsibility'}, invisible)
+    if output_limit is not None:
+        from . import output_rules
+        result['output_guard'] = output_rules.describe(output_limit)
+        result['intended_behavior_change'] += '; reject non-text or over-bound final responses'
+    if max_turns is not None:
+        result['max_turns'] = max_turns
+    if agent_policy is not None:
+        result['agent_policy'] = agent_policy
+        result['intended_behavior_change'] += '; stop at the approved Runner turn limit'
+    return result
 
 
 def impact(admission):

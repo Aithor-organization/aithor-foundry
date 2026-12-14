@@ -18,7 +18,8 @@ import zipfile
 import zlib
 from pathlib import Path
 from .dependencies import *
-from . import profile,studio_b,workspace_lease,tool_profile,facilities_profile as facilities,runtime_policy,security_review,input_rules,review_view
+from foundry import safety
+from . import human_presence, injection_scan, ledger_chain, diagnostics,profile,studio_b,workspace_lease,tool_profile,facilities_profile as facilities,runtime_policy,security_review,input_rules,review_view
 
 PLAN_SECONDS=1800
 CLOCK_SLACK=60  # a small backwards step (time synchronization) right after the review is not a rollback
@@ -34,9 +35,23 @@ CALLS={'approve':('REVIEW_REQUIRED',),'apply':('APPROVED',),'verify':('SAVED_PEN
 NEXT_CALL={'REVIEW_REQUIRED':'approve','APPROVED':'apply','SAVED_PENDING_RECHECK':'verify','READY_STATIC_EXPORT':'export','RECHECK_FAILED':'verify',
            'UNKNOWN_RECOVERY_REQUIRED':'recover','RECOVERY_FAILED':'recover','EXPORTED':None}
 
+def check_export_budget(files):
+    """The consumer must be able to inventory both trees and the generated evidence."""
+    if (len(files) > safety.MAX_FILES or sum(map(len, files.values())) > safety.MAX_TOTAL
+            or any(len(raw) > safety.MAX_FILE for raw in files.values())):
+        raise Blocked('EXPORT_INVENTORY_BUDGET_EXCEEDED')
+    directories = set()
+    for name in files:
+        parts = relative(name).split('/')
+        directories.update('/'.join(parts[:i]) for i in range(1, len(parts)))
+        if len(directories) > safety.MAX_FILES:
+            raise Blocked('EXPORT_INVENTORY_BUDGET_EXCEEDED')
+
+
 def revision():
     paths = [Path(__file__), Path(profile.__file__), Path(__file__).with_name('dependencies.py'), Path(__file__).with_name('desktop.py'), Path(pure.__file__), Path(projection.__file__), PRODUCT/'foundry/runtime.py', PRODUCT/'foundry/safety.py', PRODUCT/'foundry/identity.py']
-    paths += [Path(studio_b.__file__),Path(workspace_lease.__file__),Path(facilities.__file__),Path(tool_profile.__file__),Path(profile.openai_tool_profile.__file__),Path(profile.crewai_flow_profile.__file__),Path(profile.crewai_flow_profile.reviewed.__file__),Path(profile.raw_profile.__file__),Path(runtime_policy.__file__),Path(security_review.__file__),Path(review_view.__file__),Path(review_view.__file__).with_name('review_ko.py'),Path(review_view.__file__).with_name('sealed_container.py'),Path(review_view.__file__).with_name('sealed_container_child.py'),Path(input_rules.__file__),Path(profile.sealed_profile.__file__),Path(profile.sealed_profile.wiring.__file__),Path(profile.compat.__file__),Path(profile.sdk_entry_profile.__file__),Path(profile.sdk_entry_profile.shapes.__file__),Path(profile.sdk_entry_profile.template.__file__),Path(profile.sdk_entry_profile.langgraph.__file__),Path(profile.compat.__file__).with_name('compat_aside.py')]
+    paths += [Path(studio_b.__file__),Path(workspace_lease.__file__),Path(facilities.__file__),Path(tool_profile.__file__),Path(profile.openai_tool_profile.__file__),Path(profile.crewai_flow_profile.__file__),Path(profile.crewai_flow_profile.reviewed.__file__),Path(profile.raw_profile.__file__),Path(runtime_policy.__file__),Path(security_review.__file__),Path(review_view.__file__),Path(review_view.__file__).with_name('review_ko.py'),Path(review_view.__file__).with_name('sealed_container.py'),Path(review_view.__file__).with_name('sealed_container_child.py'),Path(input_rules.__file__),Path(profile.sealed_profile.__file__),Path(profile.sealed_profile.wiring.__file__),Path(profile.compat.__file__),Path(profile.sdk_entry_profile.__file__),Path(profile.sdk_entry_profile.shapes.__file__),Path(profile.sdk_entry_profile.template.__file__),Path(profile.sdk_entry_profile.langgraph.__file__),Path(profile.compat.__file__).with_name('compat_aside.py'),Path(profile.compat.legal_notices.__file__)]
+    paths += [Path(__file__).with_name(name) for name in ('cli.py', 'agent_graph_openai.py', 'tool_reach.py', 'diagnostics.py', 'intake.py', 'preflight.py', 'output_rules.py', 'usage_comparison.py', 'human_presence.py', 'injection_scan.py', 'ledger_chain.py', 'workspace_copy.py', 'agent_policy.py', 'policy_signature.py', 'ed25519.py', 'sdk_delivery.py', 'sdk_delivery_child.py', 'sdk_targets.py')]
     paths += [facilities.DATA/name for name in sorted(facilities.DATA_PINS)]
     paths += [PRODUCT/'foundry'/name for name in ('cores.py','workers.py','shield_worker.py','source_check.py','loop_worker.mjs')]
     paths += [path for path in (PRODUCT/'cores.lock.json',PRODUCT/'shield_core/lock.json') if path.exists()]
@@ -51,6 +66,9 @@ class Cancelled(Blocked): pass
 
 class Engine:
     def __init__(self, root):
+        options = human_presence.engine_options()
+        self.presence = options.get('presence')
+        self.require_presence = options.get('require_presence', False)
         self.root = Path(root).absolute(); no_link(self.root.parent)
         self.root.mkdir(exist_ok=True); no_link(self.root)
         for name in ('jobs', 'quarantine'):
@@ -85,6 +103,8 @@ class Engine:
             # Pins of the exported A package, recorded at export. An older store gains the column empty: its exports stay unpinned.
             if 'export_pins' not in [c[1] for c in self.db.execute('PRAGMA table_info(jobs)').fetchall()]: self.db.execute('ALTER TABLE jobs ADD COLUMN export_pins BLOB')
             with self.db:
+                migrated = ledger_chain.migrate(self.db)
+                self.integrity = ledger_chain.verify(self.db, migrated)
                 # Boot reset: record which interrupted state each job came from, then reset it (the cause stays distinguishable).
                 interrupted=self.db.execute("SELECT id,state FROM jobs WHERE state IN ('APPLYING','VERIFYING','EXPORTING','RECOVERING')").fetchall()
                 self.record(*[self.entry(r['id'] if hasattr(r,'keys') else r[0],'origin','ORIGIN',origin='interrupted_'+(r['state'] if hasattr(r,'keys') else r[1])) for r in interrupted],commit=False)
@@ -131,12 +151,26 @@ class Engine:
     def entry(self, job, attempt, event, name=None, source=None, target=None, **detail):
         return (job,attempt,event,name,None if source is None else str(source),None if target is None else str(target),json.dumps(detail,sort_keys=True,ensure_ascii=False) if detail else None,datetime.datetime.now(datetime.timezone.utc).isoformat())
     def record(self, *entries, commit=True):
-        insert='INSERT INTO recovery_log(job,attempt,event,name,source,target,detail,at) VALUES(?,?,?,?,?,?,?,?)'
         if not commit:
-            for entry in entries: self.db.execute(insert,entry)
+            for entry in entries: ledger_chain.append(self.db, 'recovery_log', entry)
             return
         with self.db:
-            for entry in entries: self.db.execute(insert,entry)
+            for entry in entries: ledger_chain.append(self.db, 'recovery_log', entry)
+
+    def _intact(self):
+        self.integrity = ledger_chain.verify(self.db)
+        if self.integrity['status'] != 'OK':
+            raise Blocked('LEDGER_INTEGRITY_BROKEN: ' + ledger_chain.broken(self.integrity))
+
+    def _present(self, reason):
+        seen = human_presence.not_requested() if self.presence is None else self.presence(reason)
+        status = seen.get('status')
+        if status not in ('VERIFIED', 'NOT_REQUESTED', 'NOT_PROVIDED', 'UNAVAILABLE', 'DECLINED'):
+            raise Blocked('HUMAN_PRESENCE_INVALID')
+        if status == 'DECLINED' or (self.require_presence and status != 'VERIFIED'):
+            raise Blocked('HUMAN_PRESENCE_' + status)
+        return seen
+
     def disjoint(self, path, destination=True):
         path = Path(path).absolute()
         # Existing ancestors must be regular directories without reparse links.
@@ -169,16 +203,19 @@ class Engine:
         return ''
     def checkpoint(self, cancel):
         if cancel is not None and cancel.is_set(): raise Cancelled('CANCELLED')
-    def prepare(self, source, limit=1000, cancel=None, reject_invisible=False, entry=None):
+    def prepare(self, source, limit=1000, cancel=None, reject_invisible=False, entry=None, reject_blank=False, output_limit=None, max_turns=None, agent_policy=None):
         with self.lock:
-            if type(reject_invisible) is not bool: raise Blocked('INPUT_RULES_OPTION_INVALID')
+            if agent_policy is not None:
+                from .agent_policy import validate
+                agent_policy = validate(agent_policy)
+            selection = input_rules.options(reject_invisible, reject_blank)
             if entry is not None and type(entry) is not str: raise Blocked('SDK_ENTRY_OPTION_INVALID')
             source = self.disjoint(source,destination=False); self.checkpoint(cancel)
             try: blobs, left_out = profile.compat.collect(source)  # documentation, tests, caches and VCS files are left out unread
             except FileNotFoundError: raise Blocked('INPUT_NOT_FOUND: there is no folder or ZIP at this path') from None
             # an operating-system refusal, or a ZIP this Python cannot open: the input is refused like any other, nothing is stored
             except (OSError,zipfile.BadZipFile,zlib.error,EOFError,RuntimeError) as exc: raise Blocked('INPUT_UNREADABLE: '+type(exc).__name__) from exc
-            admission,candidate,diff = profile.propose(blobs,limit,invisible=reject_invisible,entry=entry)
+            admission,candidate,diff = profile.propose(blobs,limit,invisible=selection,entry=entry,output_limit=output_limit,max_turns=max_turns, agent_policy=agent_policy)
             self.checkpoint(cancel)
             job = uuid.uuid4().hex; folder = self.folder(job); folder.mkdir()
             write_blobs(folder/'snapshot', blobs)
@@ -192,12 +229,28 @@ class Engine:
             if admission['profile'] in profile.SOURCE_PROFILES:
                 payload.update(schema=getattr(profile.source_backend(blobs),'PLAN_SCHEMA','foundry-sdk-tool-guard-plan/1'),profile=admission['profile'],platform_version=admission['version'],impact=profile.source_backend(blobs).impact(admission))
             # In the plan, so `APPROVE <plan hash>` covers the disposition of every Shield finding and the chosen input rule.
+            payload['checks']['prompt_injection'] = injection_scan.scan(blobs)
             payload['checks']['security_review']=security_review.review(shield,admission['profile'])
+            if admission['profile'] != studio_b.PROFILE:
+                payload['diagnostics'] = diagnostics.inspect(blobs, candidate, admission)
             if left_out or admission.get('input_compat'):  # in the plan, so the approval covers what was left out and read differently
                 payload['impact']['input_compat']={'left_out':left_out,'read_as':list(admission.get('input_compat',[]))}
             if entry is not None: payload['entry']=entry  # in the plan, so the approval covers the named entry
+            if agent_policy is not None:
+                payload['agent_policy'] = agent_policy
+            if max_turns is not None:
+                payload['max_turns'] = max_turns
+                payload['impact']['changed'] = list(payload['impact']['changed']) + ['OpenAI Runner maximum turns per run: %d' % max_turns]
+            if output_limit is not None:
+                payload['output_guard'] = profile.output_rules.describe(output_limit)
+                effect = ('reject non-string final responses and text over %d characters'
+                          if admission['profile'] == profile.sdk_entry_profile.PROFILE else 'reject any output value over %d characters')
+                payload['impact']['changed'] = list(payload['impact']['changed']) + [effect % output_limit]
+            if selection:
+                payload['input_rules']=input_rules.describe(selection)
+            if reject_blank:
+                payload['impact']['changed'] = list(payload['impact']['changed']) + ['input guard also refuses empty or whitespace-only text']
             if reject_invisible:
-                payload['input_rules']=input_rules.describe()
                 payload['impact']['changed']=list(payload['impact']['changed'])+['input guard also refuses invisible and control characters (input_rules)']
             raw = canonical(payload); hashed = digest(raw)
             write_blobs(folder/'review', {'plan.json':raw})
@@ -210,7 +263,7 @@ class Engine:
         if payload['revision']!=self.boot: raise Blocked('PRODUCT_REVISION_CHANGED: another Foundry version made this job; inspect the same folder again for a new review')
         if digest(canonical(payload))!=row['plan_hash'] or read_file(self.folder(job)/'review/plan.json')!=canonical(payload): raise Blocked('PLAN_OR_EVIDENCE_CHANGED')
         before=inventory(self.folder(job)/'snapshot')
-        admission,expected,diff=profile.propose(before,payload['limit'],invisible=input_rules.selected(payload),entry=payload.get('entry'))
+        admission,expected,diff=profile.propose(before,payload['limit'],invisible=input_rules.selected(payload),entry=payload.get('entry'),output_limit=profile.output_rules.selected(payload),max_turns=payload.get('max_turns'),agent_policy=payload.get('agent_policy'))
         if payload['job']!=job or tree_digest(before)!=row['source_hash'] or payload['source_hash']!=row['source_hash'] or tree_digest(expected)!=payload['candidate_hash'] or diff!=payload['diff']: raise Blocked('BINDING_CHANGED')
         if fresh_source and tree_digest(profile.compat.collect(row['source'])[0])!=row['source_hash']: raise Blocked('ORIGINAL_CHANGED')
         return row,before,expected
@@ -218,6 +271,7 @@ class Engine:
         """The refusal that leaves this job only a new review, before anything is pressed; None while it can go on or is finished."""
         state=row['ledger_state']; call=NEXT_CALL.get(state)
         if call in (None,'recover'): return None
+        if self.integrity['status'] != 'OK': return 'LEDGER_INTEGRITY_BROKEN'
         if row['payload'].get('revision')!=self.boot: return 'PRODUCT_REVISION_CHANGED'
         if state=='REVIEW_REQUIRED':
             if (row['payload'].get('checks',{}).get('security_review') or {}).get('status')=='BLOCKED': return 'SECURITY_REVIEW_BLOCKING'
@@ -244,8 +298,20 @@ class Engine:
             token,plan=self.reviews.get(row['id'],(None,None))
             if plan!=row['plan_hash']: token=secrets.token_hex(16); self.reviews[row['id']]=(token,row['plan_hash'])
             return token
+    def _decision(self, job, plan_hash, decision, allowed, presence=None):
+        # State and receipt commit together. No tokens, credentials or reusable approval in SQLite.
+        with self.db:
+            marks = ','.join('?' for _ in allowed)
+            changed = self.db.execute('UPDATE jobs SET state=? WHERE id=? AND plan_hash=? AND state IN ('+marks+')',
+                                      (decision, job, plan_hash, *allowed))
+            if changed.rowcount != 1:
+                raise Blocked('STATE_CONFLICT')
+            ledger_chain.append(self.db, 'approval_log', (job, plan_hash, decision, presence,
+                                datetime.datetime.now(datetime.timezone.utc).isoformat()))
+
     def approve(self,job,confirmation,review_token=None):
         with self.lock:
+            self._intact()
             row,_,_=self.bound(job)
             if row['state']!='REVIEW_REQUIRED' or not self.in_time(row): raise Blocked('APPROVAL_STATE_OR_EXPIRY')
             security_review.need_open(row['payload'])
@@ -253,9 +319,16 @@ class Engine:
             # Single use, this process only: the approval of a plan needs the review of that very plan to have been asked for.
             token,plan=self.reviews.pop(job,(None,None))
             if token is None or plan!=row['plan_hash'] or type(review_token) is not str or not secrets.compare_digest(token.encode(),review_token.encode()): raise Blocked('REVIEW_TOKEN_REQUIRED: show Engine.review of this plan, then approve with its token')
-            principal=process_identity() # existing process token, not a human presence claim
+            presence = self._present('Approve Foundry plan ' + row['plan_hash'])
+            if self.presence is not None:
+                self._intact()
+                renewed, _, _ = self.bound(job)
+                if renewed['plan_hash'] != row['plan_hash'] or not self.in_time(renewed):
+                    raise Blocked('APPROVAL_STATE_OR_EXPIRY')
+            principal = dict(process_identity(), human_presence=presence)
+            self._decision(job, row['plan_hash'], 'APPROVED', CALLS['approve'], presence['status'])
             self.approvals[job]=(row['plan_hash'],principal['subject_fingerprint'])
-            self.state(job,'APPROVED',CALLS['approve']); return principal
+            return principal
     def in_time(self,row):
         """The plan is inside its 30 minutes by the wall clock and, in this process, by a clock nobody can set back."""
         left=row['payload']['expires']-time.time()
@@ -265,12 +338,13 @@ class Engine:
         if self.approvals.get(row['id']) != (row['plan_hash'],process_identity()['subject_fingerprint']) or not self.in_time(row): raise Blocked('APPROVAL_UNAVAILABLE_OR_EXPIRED: reopen requires fresh review')
     def reject(self,job):
         with self.lock:
-            self.approvals.pop(job,None); self.reviews.pop(job,None); self.state(job,'REJECTED',CALLS['reject'])
+            self.approvals.pop(job,None); self.reviews.pop(job,None); self._decision(job, self.get(job)['plan_hash'], 'REJECTED', CALLS['reject'])
     def save(self,job,cancel=None):
         """Apply the approved plan to a separate candidate and recheck it at once; each step keeps its own checks."""
         self.apply(job,cancel); return self.verify(job,cancel)
     def apply(self,job,cancel=None,fail_at=None):
         with self.lock:
+            self._intact()
             row,before,expected=self.bound(job); self.require_approval(row); self.checkpoint(cancel)
             self.state(job,'APPLYING',CALLS['apply']); folder=self.folder(job)
             try:
@@ -287,12 +361,13 @@ class Engine:
             return self.get(job)
     def verify(self,job,cancel=None):
         with self.lock:
+            self._intact()
             started=time.monotonic()
             row,before,expected=self.bound(job); self.checkpoint(cancel)
             self.state(job,'VERIFYING',CALLS['verify'])
             try:
                 after=inventory(self.folder(job)/'candidate')
-                report=profile.recheck(before,after,row['payload']['limit'],invisible=input_rules.selected(row['payload']),entry=row['payload'].get('entry')); self.checkpoint(cancel)
+                report=profile.recheck(before,after,row['payload']['limit'],invisible=input_rules.selected(row['payload']),entry=row['payload'].get('entry'),output_limit=profile.output_rules.selected(row['payload']),max_turns=row['payload'].get('max_turns'),agent_policy=row['payload'].get('agent_policy')); self.checkpoint(cancel)
                 admitted=profile.detect(before,row['payload'].get('entry'))
                 try:
                     if admitted['profile'] in (studio_b.PROFILE,facilities.PROFILE,profile.sealed_profile.PROFILE,profile.sdk_entry_profile.PROFILE):raise Blocked('this profile has its own explicitly scoped static verification; no v013 callback projection')
@@ -307,8 +382,15 @@ class Engine:
                 report['security_review']=security_review.recheck(row['payload']['checks'].get('security_review'),report['shield_candidate'],admitted['profile'])
                 if report['security_review']['status']=='BLOCKED':raise Blocked('SECURITY_REVIEW_BLOCKING: '+security_review.blocking(report['security_review']))
                 # Loop remains a delivery-only analysis, never ongoing product optimization.
-                report['loop']=no_authority(cores.loop(1,1))
-                report['loop_observation_scope']=report['scope']+'; no live operation, cost or performance observations'
+                metrics = security_review.loop_metrics(report.get('fixture_review'), report['security_review'])
+                if metrics is None:
+                    loop = {'status': 'unavailable', 'component': 'Loop', 'error_code': 'OBSERVATIONS_UNAVAILABLE',
+                            'reason': 'Both executed pure fixtures and a compared security review are required'}
+                else:
+                    loop = cores.loop(metrics['quality'], metrics['safety'])
+                report['loop'] = no_authority(loop)
+                report['loop_observation_scope'] = (report['scope'] + '; quality = all authored fixtures match; '
+                    'safety = no open, delegated, blocking or approval findings; no live operation, cost or performance observations')
                 report['candidate_hash']=tree_digest(after); report['revision']=self.boot
                 report['observed_at']=datetime.datetime.now(datetime.timezone.utc).isoformat()
                 report['delivery_duration_seconds']=time.monotonic()-started
@@ -423,10 +505,9 @@ class Engine:
         return result
     def export_record(self,job,attempt,event,destination,mode,detail=None,commit=True):
         values=(job,attempt,event,str(destination),mode,json.dumps(detail or {},sort_keys=True,ensure_ascii=False),datetime.datetime.now(datetime.timezone.utc).isoformat())
-        sql='INSERT INTO export_log(job,attempt,event,destination,mode,detail,at) VALUES(?,?,?,?,?,?,?)'
         if commit:
-            with self.db:self.db.execute(sql,values)
-        else:self.db.execute(sql,values)
+            with self.db:ledger_chain.append(self.db,'export_log',values)
+        else:ledger_chain.append(self.db,'export_log',values)
     def begin_export(self,row,destination,mode):
         # One transaction: an externally writable phase must always have its intent.
         attempt=uuid.uuid4().hex
@@ -474,6 +555,7 @@ class Engine:
         return list(attempts.values())
     def export(self,job,destination,mode='A',cancel=None):
         with self.lock:
+            self._intact()
             if mode=='B':return self.export_b(job,destination,cancel)
             if mode!='A': raise Blocked('B_UNAVAILABLE: current Studio importer admits installed catalogue digest only; new package/mapping/guard import contract unavailable')
             row,before,expected=self.bound(job); report=self.report(job)
@@ -482,7 +564,7 @@ class Engine:
             source_admission=profile.detect(before,row['payload'].get('entry'))
             tool_source=source_admission['profile'] in profile.SOURCE_PROFILES
             destination=self.export_destination(destination)
-            self.checkpoint(cancel); attempt=self.begin_export(row,destination,'A')
+            self.checkpoint(cancel); attempt=None
             try:
                 receipt={'schema':'foundry-studio-handoff/0.14-proposed','producer_version':'0.14-candidate','package_mode':'A','verification_kind':'owned_ir_simulation','source_tree_sha256':row['source_hash'],'source_platform':'LangGraph Python','source_version':profile.VERSION,'candidate_tree_sha256':tree_digest(expected),'agent_version':toml_version(before),'code_revision':self.boot,'task':{'input_contract':'input: string'},'acceptance':{'native_sdk_execution':'NOT_RUN','oracle':'authored fixtures only'},'model':None,'configuration':{'max_input_chars':row['payload']['limit']},'tools':[],'result':{'status':report['status']},'observed_at':report['observed_at'],'potential_cost':{'new_model_calls':0,'future_native_execution':'not estimated'},'evidence':{'report_sha256':row['report_hash']},'mapping':{'B':'BLOCKED_PENDING_CONSUMER_CONTRACT'},'consumer_contract_version':None,'consumer_import_status':'NOT_RUN'}
                 receipt['evaluation_record']={'schema':'foundry-evaluation-record/0.14-producer-proposed','input_task':{'contract':'messages: list (each human message content: string)' if source_admission.get('sealed',{}).get('input_mode')=='messages' else 'inputs: '+', '.join(source_admission['sealed']['input_keys'])+' (each a string)' if source_admission.get('sealed',{}).get('input_mode')=='keys' else 'input: string','caseset_sha256':digest(facilities.reference('oracle.json') if row['payload']['profile']==facilities.PROFILE else before.get('fixtures.json',b'[]'))},'success_criteria':{'authored_fixture_oracle':'equivalent','native_sdk_execution':'NOT_RUN','business_quality':'NOT_MEASURED'},'model':{'provider':None,'exact_version':None,'status':'NOT_APPLICABLE_NO_MODEL_CALL'},'config':{'hash':digest(canonical({'max_input_chars':row['payload']['limit']})),'artifact_revision':row['plan_hash']},'tools':[],'code_agent_version':{'agent_version':toml_version(before),'source_revision':row['source_hash'],'candidate_revision':tree_digest(expected),'producer_revision':self.boot},'result':{'artifact_refs':['verification.json'],'sha256':row['report_hash'],'status':report['status']},'time':{'actual_duration_seconds':report['delivery_duration_seconds'],'scope':'Foundry static delivery and owned-IR fixture checks including local analysis adapters; not native agent execution','observed_at':report['observed_at'],'human_edit_time':'NOT_MEASURED'},'cost':{'actual_observation':'NOT_MEASURED','currency':None,'model_calls':0},'source':{'platform':'LangGraph Python','platform_version':profile.VERSION,'execution_id':report['verification_id'],'source_revision':row['source_hash']},'actual_vs_simulation':'owned_ir_simulation; native_sdk_not_run','verification_level':'STATIC_DELIVERY_AND_AUTHORED_OWNED_IR','provenance':{'oracle':'authored fixtures; not authenticated production tasks','approval_transferred':False,'studio_import':'NOT_RUN','package_importability':'not an aithor-capability-pack/v1 catalog export'}}
@@ -512,10 +594,16 @@ class Engine:
                     receipt['evaluation_record']['cost']['model_calls']='NOT_MEASURED'
                     receipt['evaluation_record']['verification_level']='STATIC_STRUCTURE_PRESERVATION_SEALED_NODES'
                     receipt['evaluation_record']['actual_vs_simulation']='no simulation of sealed nodes; native_sdk_not_run'
+                if 'agent_policy' in report:
+                    receipt['task']['agent_policy'] = report['agent_policy']
+                if 'max_turns' in report:
+                    receipt['task']['max_turns'] = report['max_turns']
+                if 'output_guard' in report:
+                    receipt['task']['output_guard'] = report['output_guard']
                 # Runtime policy: derived from reviewed facts, bound by the manifest below, unsigned and not enforced here.
                 policy_files=runtime_policy.build(source_admission,row['payload']['limit'],original_tree=tree_digest(before),candidate_tree=tree_digest(expected),
                     producer_revision=self.boot,plan_sha256=digest(canonical(row['payload'])),report_sha256=digest(canonical(report)),pyproject=expected['pyproject.toml'],
-                    input_rules=row['payload'].get('input_rules'),shield_review=report['security_review']['status'])
+                    input_rules=row['payload'].get('input_rules'),output_guard=report.get('output_guard'),max_turns=report.get('max_turns'),agent_policy=report.get('agent_policy'),shield_review=report['security_review']['status'])
                 policy_sha256=json_bytes(policy_files[runtime_policy.POLICY_FILE])['sha256']
                 receipt['runtime_policy']={'file':runtime_policy.POLICY_FILE,'sha256':policy_sha256,'signing_request':runtime_policy.REQUEST_FILE,'signature_status':runtime_policy.SIGNATURE_STATUS,'enforcement':runtime_policy.ENFORCEMENT}
                 files={'source/'+k:v for k,v in expected.items()}
@@ -524,6 +612,8 @@ class Engine:
                 files.update({'verification.json':canonical(report),'handoff.json':canonical(receipt),'plan.json':canonical(row['payload']),'README.md':(facilities.EXPORT_README if facility else profile.source_backend(before).EXPORT_README if tool_source else EXPORT_README).encode()})
                 if facility:files['task-oracle.json']=facilities.reference('oracle.json')
                 files['manifest.json']=canonical({'schema':facilities.PACKAGE_SCHEMA if facility else getattr(profile.source_backend(before),'PACKAGE_SCHEMA','foundry-independent-sdk-tool-source/1') if tool_source else 'foundry-independent-langgraph-source/1','mode':'A','files':{k:digest(v) for k,v in files.items()},'producer_revision':self.boot,'approval_authority':'not transferable; no exported file can grant approval'})
+                check_export_budget(files)
+                attempt=self.begin_export(row,destination,'A')
                 write_blobs(destination,files)
                 self.checkpoint(cancel)
                 if inventory(destination)!=files: raise Blocked('EXPORT_BYTES_CHANGED')
@@ -535,9 +625,11 @@ class Engine:
                     self.export_record(job,attempt,'COMMITTED',destination,'A',{'tree_sha256':pins['tree_sha256'],'pins':pins},commit=False)
                 return {'path':str(destination),'tree_sha256':tree_digest(files),'mode':'A','native_sdk_execution':'NOT_RUN','runtime_policy_sha256':policy_sha256,'signature_status':runtime_policy.SIGNATURE_STATUS,'release_status':'NOT_RELEASABLE_UNTIL_ORG_SIGNATURE'}
             except Exception as exc:
-                self.failed_export(job,attempt,destination,'A',exc); raise
+                if attempt is not None: self.failed_export(job,attempt,destination,'A',exc)
+                raise
 
     def export_b(self,job,destination,cancel=None):
+        self._intact()
         row,before,expected=self.bound(job)
         if row['payload']['profile']!=studio_b.PROFILE:raise Blocked('B_UNAVAILABLE: Python guard/upper/lower do not have a lossless agreed mapping')
         self.require_approval(row) # A previous/exported/imported approval never admits this conversion.
@@ -601,27 +693,36 @@ class Engine:
             try:why=sdk_delivery.receipt_contradiction(data)
             except (KeyError,TypeError,ValueError,AttributeError):why='records malformed'
             if why:raise Blocked('SDK_RESULT_CONTRADICTORY: '+why)
+            for key in ('comparison', 'workspace_observation', 'output_guard'):
+                if key in data: result[key] = data[key]
         return result
     def sdk_bind(self,pins,result):
         if (result['tree_sha256'],result['producer_revision'])!=(pins['tree_sha256'],pins['producer_revision']):raise Blocked('SDK_RESULT_FOR_OTHER_PACKAGE')
+    def _bind_output_guard(self,row,result):
+        if result['native_sdk_execution']=='RUN_COMPLETED' and result.get('output_guard')!=row['payload'].get('output_guard'):
+            raise Blocked('SDK_RESULT_FOR_OTHER_PACKAGE')
     def sdk_record(self,job,attempt,event,folder,result=None,**detail):
-        fields={k:v for k,v in (result or {}).items() if k in ('outcome','native_sdk_execution','code','findings','qualifications','tree_sha256','producer_revision')}
-        with self.db:self.db.execute('INSERT INTO installed_sdk_checks(job,attempt,event,folder,file,file_sha256,detail,at) VALUES(?,?,?,?,?,?,?,?)',(job,attempt,event,str(folder),(result or {}).get('file'),(result or {}).get('file_sha256'),json.dumps(dict(fields,**detail),sort_keys=True,ensure_ascii=False),datetime.datetime.now(datetime.timezone.utc).isoformat()))
+        fields={k:v for k,v in (result or {}).items() if k in ('outcome','native_sdk_execution','code','findings','qualifications','comparison','workspace_observation','output_guard','tree_sha256','producer_revision')}
+        with self.db:ledger_chain.append(self.db,'installed_sdk_checks',(job,attempt,event,str(folder),(result or {}).get('file'),(result or {}).get('file_sha256'),json.dumps(dict(fields,**detail),sort_keys=True,ensure_ascii=False),datetime.datetime.now(datetime.timezone.utc).isoformat()))
     def run_sdk_check(self,job,venv,wheelhouse,cancel=None):
         from . import sdk_delivery  # imported on use: consumer (imported by sdk_delivery) depends on this module
         with self.lock:
+            self._intact()
             row,pins=self.sdk_pins(job);self.checkpoint(cancel)
             if not str(venv).strip() or not str(wheelhouse).strip():raise Blocked('SDK_ENVIRONMENT_NOT_CHOSEN')
+            presence = self._present('Foundry run_sdk_check ' + job + ' ' + pins['tree_sha256'][:16])
+            self._intact()
+            self.checkpoint(cancel)
             base=self.root/'sdk-checks';base.mkdir(exist_ok=True);no_link(base);(base/job).mkdir(exist_ok=True);no_link(base/job)
             attempt=uuid.uuid4().hex;output=base/job/attempt
             # Recorded before check() starts: a STARTED row without a RESULT row stays unconfirmed and is never resolved from the folder.
-            self.sdk_record(job,attempt,'STARTED',output,source='gui_run',venv=str(Path(venv).absolute()),wheelhouse=str(Path(wheelhouse).absolute()))
+            self.sdk_record(job,attempt,'STARTED',output,human_presence=presence,source='gui_run',venv=str(Path(venv).absolute()),wheelhouse=str(Path(wheelhouse).absolute()))
             try:
                 try:sdk_delivery.check(row['export_path'],pins,venv,wheelhouse,output)
                 except sdk_delivery.StartedFailure:result=self.sdk_result(output)
                 except Blocked as exc:result={'outcome':'REJECTED','native_sdk_execution':'NOT_RUN','code':str(exc)}
                 else:result=self.sdk_result(output)
-                if result['outcome']!='REJECTED':self.sdk_bind(pins,result)  # the folder's files are read back, so they are bound like a linked folder
+                if result['outcome']!='REJECTED':self.sdk_bind(pins,result);self._bind_output_guard(row,result)  # the folder's files are read back, so they are bound like a linked folder
             except Exception as exc:  # check, read-back or binding failed: the attempt stays unconfirmed with this text
                 self.sdk_record(job,attempt,'ERROR',output,source='gui_run',error=type(exc).__name__+': '+str(exc));raise
             self.sdk_record(job,attempt,'RESULT',output,result,source='gui_run')
@@ -630,6 +731,7 @@ class Engine:
         """Container check of an exported sealed SDK agent (sealed_container); recorded like an installed-SDK check run here."""
         from . import sealed_container
         with self.lock:
+            self._intact()
             row=self.get(job)
             if row['payload'].get('profile')!=sealed_container.PROFILE:raise Blocked('CONTAINER_CHECK_SEALED_SDK_ONLY: only sealed SDK agent packages are checked in a container')
             if not row['export_path']:raise Blocked('SDK_CHECK_NEEDS_EXPORTED_A_PACKAGE')
@@ -639,9 +741,12 @@ class Engine:
             if tree_digest(original)!=pins['original_tree']:raise Blocked('CONTAINER_CHECK_PACKAGE_CHANGED: original/ is not the reviewed input')
             facts=profile.detect(original,row['payload'].get('entry'))['entry_facts']  # static, as at review; nothing is imported here
             requirements=list(tomllib.loads(original['pyproject.toml'].decode('utf-8'))['project'].get('dependencies',[]))
+            presence = self._present('Foundry run_container_check ' + job + ' ' + pins['tree_sha256'][:16])
+            self._intact()
+            self.checkpoint(cancel)
             base=self.root/'sdk-checks';base.mkdir(exist_ok=True);no_link(base);(base/job).mkdir(exist_ok=True);no_link(base/job)
             attempt=uuid.uuid4().hex;output=base/job/attempt
-            self.sdk_record(job,attempt,'STARTED',output,source='container_run')
+            self.sdk_record(job,attempt,'STARTED',output,human_presence=presence,source='container_run')
             try:
                 try:result=sealed_container.check(row['export_path'],pins,facts,row['payload']['limit'],requirements,output,cancel)
                 except Blocked as exc:result={'outcome':'REJECTED','native_sdk_execution':'NOT_RUN','code':str(exc)}
@@ -651,7 +756,8 @@ class Engine:
             return self.sdk_checks(job)[-1]
     def link_sdk_check(self,job,folder):
         with self.lock:
-            _,pins=self.sdk_pins(job);result=self.sdk_result(folder);self.sdk_bind(pins,result)
+            self._intact()
+            row,pins=self.sdk_pins(job);result=self.sdk_result(folder);self.sdk_bind(pins,result);self._bind_output_guard(row,result)
             known=[c for c in self.sdk_checks(job) if (c.get('file'),c.get('file_sha256'))==(result['file'],result['file_sha256'])]
             if known:return known[-1]  # the same file bytes are already recorded for this job
             self.sdk_record(job,uuid.uuid4().hex,'LINKED',Path(folder).absolute(),result,source='linked_folder')

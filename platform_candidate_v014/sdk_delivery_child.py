@@ -29,6 +29,7 @@ SOCKET_MODULE = os.path.join(STDLIB, 'socket.py')
 GUARD_FILES = {'openai-agents': ('tool.py',), 'pydantic-ai': ('tool.py',), 'google-adk': ('tool.py',), 'crewai': ('sdk_admission.py', 'flow.py')}
 SDK_NAMES = {'langgraph': 'langgraph', 'openai-agents': 'openai-agents', 'pydantic-ai': 'pydantic-ai-slim', 'google-adk': 'google-adk', 'crewai': 'crewai'}
 phase = ['sdk_import']
+active_side = [None]
 events = []
 scratch = [None]
 scratch_writes = []
@@ -78,13 +79,14 @@ def audit(event, args):
     network_socket = event in GRAPH_DENIED and phase[0] == 'graph' and not (len(args) > 1 and args[1] == AF_UNIX)
     if event in DENIED or write or network_socket:
         record = {'phase': phase[0], 'event': 'open-for-write' if write else event, 'caller': caller()}
+        if active_side[0]: record['side'] = active_side[0]
         if event in ('socket.bind', 'socket.connect', 'socket.sendto', 'socket.sendmsg') and len(args) > 1: record['address'] = repr(args[1])[:80]
         if event == 'socket.__new__' and len(args) > 1: record['family'] = repr(args[1])[:20]
         if write or event in FILE_EVENTS: record['path'] = str(args[0])[:120]
         by = tolerated(event, args, write)
         if by is not None:  # `by`: the installed SDK file that started the write; `caller` may be the stdlib helper doing it
             path = os.path.relpath(os.path.realpath(os.fsdecode(args[0])), scratch[0])
-            key = (record['phase'], record['event'], record['caller'], by, path)  # full identity: only the shown by/path are shortened
+            key = (record.get('side'), record['phase'], record['event'], record['caller'], by, path)  # full identity: only the shown by/path are shortened
             if key in scratch_index: scratch_index[key]['count'] += 1; return
             if len(scratch_writes) < SCRATCH_LIMIT:
                 entry = dict(record, by=by[:120], path=path[:120], count=1)
@@ -110,6 +112,7 @@ def run_langgraph(request):
     yield
     artifacts = {}
     for side, source in request['artifacts'].items():
+        active_side[0] = side
         raw = source.encode('utf-8'); module = types.ModuleType('foundry_admitted_' + side)
         record = {'source_sha256': hashlib.sha256(raw).hexdigest()}
         try:
@@ -122,8 +125,11 @@ def run_langgraph(request):
         cases = []
         for case in request['fixtures']:
             try:
-                output = graph.invoke(case['input']); order = [name for chunk in graph.stream(case['input'], stream_mode='updates') for name in chunk]
-                cases.append({'id': case['id'], 'completed': True, 'output': output, 'node_order': order})
+                started = time.perf_counter_ns()
+                output = graph.invoke(case['input'])
+                elapsed = time.perf_counter_ns() - started
+                order = [name for chunk in graph.stream(case['input'], stream_mode='updates') for name in chunk]
+                cases.append({'id': case['id'], 'completed': True, 'output': output, 'node_order': order, 'elapsed_ns': elapsed})
             except Exception as exc:
                 cases.append(dict(failure(exc), id=case['id']))
         probes = []
@@ -131,6 +137,7 @@ def run_langgraph(request):
             try: probes.append({'id': probe['id'], 'completed': True, 'output': graph.invoke({'input': probe['input']})})
             except Exception as exc: probes.append(dict(failure(exc), id=probe['id']))
         record.update(cases=cases, probes=probes); artifacts[side] = record
+    active_side[0] = None
     yield artifacts
 
 
@@ -186,6 +193,7 @@ def run_sources(request):
     shaped = lambda value: value if type(value) is dict else ({'answer': value} if type(value) is str else {'non_dict_or_string_result': repr(value)[:200]})
     artifacts = {}
     for side, files in request['artifacts'].items():
+        active_side[0] = side
         main_file = GUARD_FILES[framework][-1]
         record = {'source_sha256': hashlib.sha256(files[main_file].encode('utf-8')).hexdigest(),
                   'files_sha256': {name: hashlib.sha256(text.encode('utf-8')).hexdigest() for name, text in sorted(files.items())}}
@@ -202,13 +210,19 @@ def run_sources(request):
             for name in GUARD_FILES[framework][:-1]: sys.modules.pop(name[:-3], None)
         cases = []
         for case in request['fixtures']:
-            try: cases.append({'id': case['id'], 'completed': True, 'output': shaped(call(module, case['input']['input'] if flat else case['input']))})
+            try:
+                value = case['input']['input'] if flat else case['input']
+                started = time.perf_counter_ns()
+                output = call(module, value)
+                elapsed = time.perf_counter_ns() - started
+                cases.append({'id': case['id'], 'completed': True, 'output': shaped(output), 'elapsed_ns': elapsed})
             except Exception as exc: cases.append(dict(failure(exc), id=case['id']))
         probes = []
         for probe in request['probes']:
             try: probes.append({'id': probe['id'], 'completed': True, 'output': shaped(call(module, probe['input'] if flat else {'input': probe['input']}))})
             except Exception as exc: probes.append(dict(failure(exc), id=probe['id']))
         record.update(cases=cases, probes=probes); artifacts[side] = record
+    active_side[0] = None
     yield artifacts
 
 
