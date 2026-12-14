@@ -56,8 +56,7 @@ class ReadmeDemo(unittest.TestCase):
         from platform_candidate_v014 import cli
         folder = ROOT / 'packaging/npm'
         meta = json.loads((folder / 'package.template.json').read_bytes())
-        # The registry pin is independent of the next locally built candidate.
-        package = f"{meta['name']}@0.1.0-rc.1"
+        package = f"{meta['name']}@{meta['version']}"
         archive = f"{meta['name']}-{meta['version']}.tgz"
         guide = (ROOT / 'docs/NPM.md').read_text(encoding='utf-8')
         self.assertIn('npm install -g --offline --ignore-scripts ./' + archive, guide)

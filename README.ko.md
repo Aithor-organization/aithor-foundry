@@ -12,11 +12,11 @@
 <p align="center">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue">
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776AB">
-  <img alt="npm release candidate" src="https://img.shields.io/badge/npm-0.1.0--rc.1-blue">
+  <img alt="npm release candidate" src="https://img.shields.io/badge/npm-0.1.0--rc.3-blue">
 </p>
 
 **배포 현황 · 2026년 12월 14일**
-GitHub 소스는 **0.1.0-rc.3**입니다. 현재 [npm에서 설치할 수 있는 버전](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1)은 **0.1.0-rc.1**입니다. 새 기능을 사용하려면 아래 Python 소스 설치 절차를 따르세요.
+[aithor-foundry@0.1.0-rc.3](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.3)을 공개했습니다. 이 버전은 `next` 태그로 배포한 출시 후보입니다. 아래 예제 두 개는 Python 소스만으로도 실행할 수 있습니다.
 
 [빠른 시작](#빠른-시작) · [두 가지 검사 결과](#두-가지-검사-결과) · [내보내기와 수신 검증](#내보내기와-수신-검증) · [지원 범위](#지원-범위) · [검증 결과](#검증-결과) · [문서](#문서)
 
@@ -51,7 +51,7 @@ foundry --help
 Node.js 22 이상, npm, CPython 3.12 이상이 필요합니다. 설치 스크립트가 없으며 기존 Python을 사용합니다. 사용할 Python을 지정하려면 `FOUNDRY_PYTHON`에 실행 파일의 절대 경로를 설정하세요.
 
 ```bash
-npm install -g --ignore-scripts aithor-foundry@0.1.0-rc.1
+npm install -g --ignore-scripts aithor-foundry@0.1.0-rc.3
 aithor-foundry doctor --json
 aithor-foundry self-test --json
 ```
@@ -117,7 +117,7 @@ aithor-foundry verify ./guarded --pins ./receipt.json
 
 수신자는 별도로 받은 해시 7개를 대조하고 에이전트를 실행하지 않고도 변경안을 다시 만듭니다. 검증에 통과하면 전달받은 고정값과 파일이 일치합니다. 게시자의 신원과 실제 운영 권한은 별도로 확인해야 합니다.
 
-## rc.3 소스에서 승인 전에 확인할 수 있는 것
+## 승인 전에 확인할 수 있는 것
 
 `inspect --check-env`는 코드를 실행하지 않고 호스트와 SDK 준비 상태를 보여 줍니다. 환경 변수는 이름이 존재하는지만 확인합니다. 승인 대기 중에도 `preflight JOB_ID`로 다시 점검할 수 있습니다.
 
@@ -160,7 +160,7 @@ aithor-foundry verify ./guarded --pins ./receipt.json
 
 ## 검증 결과
 
-동일한 rc.3 설치 파일로 [Windows·Linux에서 설치, GUI 실행, 복원, 재설치와 Windows 앱 빌드](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49296355555)를 확인했습니다. [전체 운영체제별 검사 기록](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49297747358)과 [테스트 방법](docs/LOCAL_SETUP.md)을 확인하세요.
+[GitHub Actions](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49296355555)에서 Windows와 Linux의 설치, GUI 실행, 백업·복원, 재설치와 Windows 앱 빌드를 확인했습니다. 같은 파일을 macOS에서도 직접 설치해 확인했습니다. 터미널 승인과 사본 수신 검증은 macOS와 Linux에서 시험했습니다. [시험 방법](docs/LOCAL_SETUP.md) · [설치 검증 코드](packaging/npm_smoke.py)
 
 로컬 Qwen2.5 0.5B에 고정 질문 목록 3개를 입력한 [중복 제거 예제](docs/MEASUREMENT.md)에서는 호출이 13회에서 7회로, 토큰이 568개에서 305개로 줄었습니다. 세 목록 모두 출력과 순서가 일치했습니다. 이 수치는 해당 예제에서 측정한 값이며 유료 API 요금은 측정하지 않았습니다.
 

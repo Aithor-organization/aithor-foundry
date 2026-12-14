@@ -2,19 +2,19 @@
 
 ## Install from npm · 공개 레지스트리에서 설치
 
-[aithor-foundry@0.1.0-rc.1](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1) is a release candidate. Use Node.js 22+, npm and CPython 3.12+. Pin the version for a repeatable installation. Close Foundry and [back up the workspace](#back-up-before-updating) before upgrading.
+[aithor-foundry@0.1.0-rc.3](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.3) is a release candidate. Use Node.js 22+, npm and CPython 3.12+. Pin the version for a repeatable installation. Close Foundry and [back up the workspace](#back-up-before-updating) before upgrading.
 
 출시 후보를 설치하려면 아래처럼 버전을 지정하세요. 기존 사용자는 업데이트 전에 프로그램을 닫고 작업 공간을 백업하세요.
 
 ~~~sh
-npm install -g --ignore-scripts aithor-foundry@0.1.0-rc.1
+npm install -g --ignore-scripts aithor-foundry@0.1.0-rc.3
 aithor-foundry doctor --json
 aithor-foundry self-test --json
 ~~~
 
 ## Install a verified archive
 
-The rc.3 candidate is available from the [GitHub Actions build](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49297747358) as the `npm-candidate` artifact. Its tarball has SHA-256 `b9d82cf860b4341ad33cb2ced08bad54ca5a3a982d35d41885f821efc3bbda4f`. The registry command above installs rc.1.
+The published rc.3 tarball has SHA-256 `b9d82cf860b4341ad33cb2ced08bad54ca5a3a982d35d41885f821efc3bbda4f`. Locally compressed archives may differ.
 
 The npm package contains a launcher, reviewed Python source, pinned data, fonts and third-party notices. It has no native executable, Python runtime, install hook or runtime npm dependencies. The optional Tk UI uses the existing interpreter. For CLI help use `aithor-foundry --help`. The local tarball commands below work without a registry account. Do not rely on a package name alone for provenance.
 

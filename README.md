@@ -12,11 +12,11 @@
 <p align="center">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue">
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776AB">
-  <img alt="npm release candidate" src="https://img.shields.io/badge/npm-0.1.0--rc.1-blue">
+  <img alt="npm release candidate" src="https://img.shields.io/badge/npm-0.1.0--rc.3-blue">
 </p>
 
 **Release status · 14 December 2026**
-The GitHub source is **0.1.0-rc.3**. The [npm package](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.1) is **0.1.0-rc.1**. Use the Python source instructions below to try the new features.
+[aithor-foundry@0.1.0-rc.3](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.3) is available as a release candidate under the `next` tag. Both examples below also work directly from the Python source.
 
 [Quick start](#quick-start) · [Two reviews](#two-reviews) · [Export and verify](#export-and-verify) · [Coverage](#coverage) · [Test results](#test-results) · [Documentation](#documentation)
 
@@ -51,7 +51,7 @@ Keep the checkout in place. The editable installation reads rules and fonts from
 Install Node.js 22+, npm and CPython 3.12+ first. The package uses your existing interpreter and has no install hooks. Set `FOUNDRY_PYTHON` to the absolute path of a trusted interpreter if needed.
 
 ```bash
-npm install -g --ignore-scripts aithor-foundry@0.1.0-rc.1
+npm install -g --ignore-scripts aithor-foundry@0.1.0-rc.3
 aithor-foundry doctor --json
 aithor-foundry self-test --json
 ```
@@ -117,7 +117,7 @@ aithor-foundry verify ./guarded --pins ./receipt.json
 
 The receiver checks seven recorded hashes and reconstructs the proposed change without running the agent. A valid receipt establishes a match to the supplied hashes. Publisher identity and permission to run the agent require separate checks.
 
-## Before approval in the rc.3 source
+## Before approval
 
 Use `inspect --check-env` for host and SDK readiness without executing the agent. It checks only whether environment names are present. Recheck a pending review with `preflight JOB_ID`.
 
@@ -160,7 +160,7 @@ See [the input guide](docs/INPUTS.en.md) for file layouts, SDK versions and excl
 
 ## Test results
 
-The same rc.3 archive passed [installation, desktop launch, restore and reinstall on Windows and Linux, plus the Windows app build](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49296355555). See the [full platform run](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49297747358) and [test instructions](docs/LOCAL_SETUP.md).
+[GitHub Actions](https://github.com/Aithor-organization/aithor-foundry/actions/runs/49296355555) verified installation, GUI launch, backup, restore and reinstallation on Windows and Linux, and the Windows app build. We also installed the same archive on macOS. Interactive approval and receipt verification ran on macOS and Linux. See the [test instructions](docs/LOCAL_SETUP.md) and [archive smoke test](packaging/npm_smoke.py).
 
 In the [local duplicate reuse example](docs/MEASUREMENT.md), Qwen2.5 0.5B processed three fixed lists with 13 calls and 568 tokens before the change and 7 calls and 305 tokens after it. Ordered outputs matched for all three. This example did not measure paid API charges.
 
