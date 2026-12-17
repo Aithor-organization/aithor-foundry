@@ -5,7 +5,7 @@
 <h1 align="center">AITHOR Foundry</h1>
 
 <p align="center">
-  <b>Check Python agents for security risks and repeated model calls. Review changes before applying them to a copy.</b><br>
+  <b>Review Python agents before you ship them. Catch risky code, check repeated model calls and save approved changes to a copy.</b><br>
   <b>English</b> · <a href="README.ko.md">한국어</a>
 </p>
 
@@ -19,6 +19,14 @@
 [aithor-foundry@0.1.0-rc.3](https://www.npmjs.com/package/aithor-foundry/v/0.1.0-rc.3) is available as a release candidate under the `next` tag. Both examples below also work directly from the Python source.
 
 [Quick start](#quick-start) · [Two reviews](#two-reviews) · [Export and verify](#export-and-verify) · [Coverage](#coverage) · [Test results](#test-results) · [Documentation](#documentation)
+
+[![Watch the 30-second demo of Foundry blocking a shell call](docs/assets/foundry-en-cover.png)](docs/assets/foundry-en.mp4)
+
+**[Watch the 30-second CLI demo](docs/assets/foundry-en.mp4)** · [Download MP4](https://raw.githubusercontent.com/Aithor-organization/aithor-foundry/main/docs/assets/foundry-en.mp4) · [Try it without a model key](#two-reviews) · [Reproduce the benchmark](docs/MEASUREMENT.md)
+
+The first example sends user input to a shell. Both proposed fixes remove the call, but only the uppercase rule matches all four fixtures. After approving the repair, you can preview a separate input guard in Docker and still decline it. Your original files stay put.
+
+The video uses excerpts from a recorded run with scripted confirmations. The final benchmark is a separate local Qwen2.5 0.5B example. Across three lists, reusing identical inputs reduced model calls from 13 to 7 with the same outputs in the same order.
 
 ## Quick start
 
